@@ -29,8 +29,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/marker"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/marker"
 )
 
 // testBuild is stamped into the test binary, so the marker's build can be checked.

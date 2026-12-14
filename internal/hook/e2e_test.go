@@ -28,10 +28,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/install"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/marker"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/proc"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/install"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/marker"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/proc"
 )
 
 const (
@@ -77,7 +77,7 @@ func buildSouffleur(dir string) (string, error) {
 		}
 	}
 	out := filepath.Join(dir, "souffleur")
-	cmd := exec.Command(gobin, "build", "-o", out, "github.com/VII-Cae/souffleur--claude-code-prompt/cmd/souffleur")
+	cmd := exec.Command(gobin, "build", "-o", out, "github.com/VII-Cae/souffleur--sp-replace/cmd/souffleur")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("go build ./cmd/souffleur: %v\n%s", err, b)

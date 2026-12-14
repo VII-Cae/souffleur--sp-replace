@@ -8,7 +8,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
 )
 
 // keepOriginals is how many <sha12>.md and subagent-<sha12>.md files originals/ keeps.

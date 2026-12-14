@@ -62,7 +62,7 @@ When Desktop connects to a Linux host over SSH, it keeps one CLI file per versio
 Desktop's documentation says plugin hooks may be left out in SSH sessions, so the hook cannot be relied on to install there; when it does run, it reports `ssh` and does nothing more. Install by hand on the host. The first time:
 
 ```
-curl -LO https://github.com/VII-Cae/souffleur--claude-code-prompt/releases/download/v<version>/souffleur-<version>.zip
+curl -LO https://github.com/VII-Cae/souffleur--sp-replace/releases/download/v<version>/souffleur-<version>.zip
 unzip souffleur-<version>.zip 'dist/*'
 mkdir -p ~/.local/bin && install -m 755 dist/souffleur-linux-amd64 ~/.local/bin/souffleur   # aarch64: souffleur-linux-arm64
 mkdir -p ~/.claude/souffleur && $EDITOR ~/.claude/souffleur/append.md

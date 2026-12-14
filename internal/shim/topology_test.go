@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
 )
 
 // openStdin gives cmd a stdin whose write end stays open until the test closes it or ends.

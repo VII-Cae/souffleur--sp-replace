@@ -11,11 +11,11 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/install"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/marker"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/proc"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/install"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/marker"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/proc"
 )
 
 // Values of the report's "action" field.

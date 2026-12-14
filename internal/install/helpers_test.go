@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
 )
 
 // fakeTools stands in for cp, codesign and the staged shim. Signing changes bytes the way

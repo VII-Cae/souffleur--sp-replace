@@ -30,9 +30,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/marker"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/marker"
 )
 
 const gateVar = "CLAUDE_CODE_ENABLE_APPEND_SUBAGENT_PROMPT"

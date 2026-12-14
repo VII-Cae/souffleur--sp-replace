@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
 )
 
 var freshSteps = []string{"check", "backup", "entitlements", "stage-real", "stage-shim", "preflight", "swap", "seal", "record"}

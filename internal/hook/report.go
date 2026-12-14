@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/install"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/install"
 )
 
 // keepReports is how many session reports stay in state/sessions.

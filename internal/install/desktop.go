@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/config"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/config"
 )
 
 // The macOS layout: the real CLI re-signed as claude.real, the shim in its place, the

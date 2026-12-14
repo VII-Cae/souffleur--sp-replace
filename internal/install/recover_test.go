@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
 )
 
 // Regression tests for the review of the install package. Each names what it covers.

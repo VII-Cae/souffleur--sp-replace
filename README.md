@@ -31,7 +31,7 @@ Out of reach:
 5. Windows.
 
 ```
-claude plugin marketplace add VII-Cae/souffleur--claude-code-prompt
+claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 mkdir -p ~/.claude/souffleur && $EDITOR ~/.claude/souffleur/prompt.md
 # Desktop (macOS): in a Code session, run  /souffleur desktop on
@@ -97,7 +97,7 @@ More in [docs/how-it-works.md](docs/how-it-works.md); the contract between the p
 Claude Code 2.1.332 or later. macOS (arm64, amd64) or Linux (arm64, amd64).
 
 ```
-claude plugin marketplace add VII-Cae/souffleur--claude-code-prompt
+claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 ```
 

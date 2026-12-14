@@ -11,10 +11,10 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/hook"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/install"
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/shim"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/hook"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/install"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/shim"
 )
 
 const usage = `usage: souffleur <command>

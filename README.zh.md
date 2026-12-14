@@ -31,7 +31,7 @@
 5. Windows。
 
 ```
-claude plugin marketplace add VII-Cae/souffleur--claude-code-prompt
+claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 mkdir -p ~/.claude/souffleur && $EDITOR ~/.claude/souffleur/prompt.md
 # Desktop（macOS）：在Code会话里跑  /souffleur desktop on
@@ -97,7 +97,7 @@ hook在每场会话开始时以你的身份跑一个本机二进制。它只用G
 Claude Code 2.1.332或更高。macOS（arm64、amd64）或Linux（arm64、amd64）。
 
 ```
-claude plugin marketplace add VII-Cae/souffleur--claude-code-prompt
+claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 ```
 

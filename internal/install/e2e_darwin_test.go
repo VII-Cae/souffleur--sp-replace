@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/VII-Cae/souffleur--claude-code-prompt/internal/build"
+	"github.com/VII-Cae/souffleur--sp-replace/internal/build"
 )
 
 // A stand-in for Desktop's CLI: answers --version like the real one. The padding makes it
