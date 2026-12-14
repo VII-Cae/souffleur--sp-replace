@@ -4,14 +4,14 @@ What souffleur replaces on each surface, and how to check it there. "Check" alwa
 
 | Surface | Body (`prompt.md`) | Appended block (`append.md`) | Earlier build | This build |
 | :- | :- | :- | :- | :- |
-| Terminal | mod | none is appended | yes | pending |
-| Background sessions | mod | none | yes | pending |
-| VS Code | mod | the extension's block stays | yes | pending |
+| Terminal | mod | none is appended | yes | yes |
+| Background sessions | mod | none | yes | yes |
+| VS Code | mod | the extension's block stays | yes | yes |
 | JetBrains | mod | none known | no | no |
-| Desktop Code tab, macOS | mod | shim | yes | pending |
-| Desktop SSH session, Linux host | mod on the host | shim on the host, installed by hand | shim yes; mod no | pending |
-| Desktop subagents | built-in prompts stay | shim, `subagent-append.md`, experimental | yes | pending |
-| `-p`, Agent SDK | their own flags; the mod passes through | | documented | |
+| Desktop Code tab, macOS | mod | shim | yes | yes |
+| Desktop SSH session, Linux host | mod on the host | shim on the host, installed by hand | shim yes; mod no | shim yes; mod yes |
+| Desktop subagents | built-in prompts stay | shim, `subagent-append.md`, experimental | yes | yes |
+| `-p`, Agent SDK | their own flags; the mod passes through | | documented | passes through, checked |
 | Cloud: claude.ai/code, mobile, Cowork, cloud scheduled tasks, Claude Tag | out of reach | out of reach | | |
 
 "Earlier build" is the mod and shim this repository consolidates; this build has passed its test suites but has not run in these sessions yet. [versions.md](versions.md) says which versions each check used.
