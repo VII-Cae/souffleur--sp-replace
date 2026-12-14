@@ -55,7 +55,7 @@ The mod is not loaded in this session.
 
 **`the report for this session was pruned`.** More than 200 newer sessions wrote reports since. Not a fault.
 
-**`ran; this CLI is not the Desktop app's, so there is nothing to install`.** Expected in the terminal, background sessions, VS Code and JetBrains. In a Desktop session it means the CLI's path did not look like `…/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude`; check the `cli` field in `state/sessions/<id>.json`.
+**`ran; this CLI is not the Desktop app's, so there is nothing to install`.** Expected in the terminal, background sessions, VS Code and JetBrains. In a Desktop session it means the CLI's path did not look like `~/Library/Application Support/Claude/claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude` (the same shape under another directory does not count); check the `cli` field in `state/sessions/<id>.json`.
 
 **`Desktop CLI <key>: <what the hook did>`.** The report's `action`:
 
@@ -66,7 +66,7 @@ The mod is not loaded in this session.
 | `off` | souffleur is off, so the hook installs and upgrades nothing | `/souffleur on` when you want it back. A pending `/souffleur desktop off` still restores |
 | `no-consent` | the shim is not installed because Desktop is not opted in | `/souffleur desktop on`, if you want the appended block replaced |
 | `spare` | this session started before the shim was installed | nothing; the next session runs through it. Quitting and reopening Desktop replaces the spare |
-| `installing` | the hook was stopped mid-install | Claude Code killed the hook before it finished; the next line names the step it had reached. The next Desktop session tries again, and an interrupted install is recovered from its backup |
+| `installing` | the hook was stopped mid-install (or mid-upgrade, mid-uninstall) | Claude Code killed the hook before it finished what the line names. The next Desktop session tries again, and an interrupted install is recovered from its backup |
 | `installed` | installed the shim | nothing; this session runs without it, later ones through it |
 | `upgraded` | upgraded the shim | nothing; later sessions run the new build |
 | `uninstalled` | restored the CLI of this Desktop version | nothing; `uninstall` is deleted once no version holds a shim |
@@ -80,8 +80,9 @@ The error line under it, when there is one:
 | :- | :- | :- |
 | `installed build X, not upgraded: Desktop is not opted in` | an older shim of ours is installed and `consent` is gone | `/souffleur desktop on` to upgrade it, or `/souffleur desktop off` to remove it |
 | `installed build X is newer than this build Y; the hook leaves it alone` | a newer souffleur installed it | update the plugin |
+| `installed build X has the same version as this build Y, from another commit; the hook does not replace it` | two builds of one version (a development checkout and the release, say); the hook upgrades only to a strictly newer version, so two plugin copies cannot replace each other's shim at every session | run `souffleur install` with the build you want, or leave it |
 | `the shim speaks marker protocol v=…`, `the shim (build …) understands config schema …` | as `left alone` above | update the plugin |
-| `<config>/schema does not hold a config schema this build understands` | a newer souffleur wrote `schema`, or it holds something that is not one integer | update the plugin, or fix the file |
+| `<config>/schema does not hold a config schema this build understands` | a newer souffleur wrote `schema`, or it is a regular file holding something that is not one integer (a directory or a FIFO there reads as missing, that is 1) | update the plugin, or fix the file |
 | `installing the shim into <key> failed N times in a row at step S with the CLI file unchanged, so the hook stopped trying` | back-off: the same step failed three times against a CLI file of the same size | look at `state/installs.jsonl` for the failures, fix the cause, then `/souffleur desktop on` or delete the heal file the message names |
 | `<key> needed a third fresh install within 7 days of the first (…); something keeps undoing it` | the give-up rule: something keeps putting Desktop's files back, Desktop verifying its files for example | delete the heal file the message names, or `/souffleur desktop on`, to let the hook try again. If it keeps happening, `/souffleur desktop off` stops the attempts |
 | `the shim reads another config directory than this hook (…)` | `SOUFFLEUR_DIR` differs between Desktop's environment and Claude Code's: the shim reads one directory, the mod and hook another | set it where Desktop starts (`launchctl setenv`, then reopen Desktop), or nowhere |
@@ -109,7 +110,7 @@ Steps of the install itself, also printed by `souffleur install` and `uninstall`
 | :- | :- | :- |
 | `lock` | `<root>/.souffleur.lock` (`F.souffleur.lock` on an SSH host) could not be created or locked; `… is gone (Desktop may have removed this version)` when the version directory no longer exists | nothing for a removed version; otherwise check the directory's permissions |
 | `recover` | an unfinished install of ours, a stale record, or a leftover `claude.real` was found, and cleaning it up (restoring the bundle from its backup) failed | `souffleur doctor`, then `souffleur uninstall` |
-| `check` | the binary to install is missing; `claude` is not a Mach-O file over 50 MB (ELF or Mach-O on an SSH host); `claude.real` already exists; `claude` is signed ad hoc, without a team identifier; leftovers could not be removed; or the directory is broken (`claude` missing beside `claude.real`, or `claude.real` missing under a record). Nothing was changed | an ad hoc or small `claude` is another tool's work: put Desktop's file back first (a Desktop update brings a signed copy). For a broken directory, `souffleur uninstall` |
+| `check` | the binary to install is missing; `claude` is not a Mach-O file over 50 MB (ELF or Mach-O on an SSH host); `claude.real` already exists; `claude` is signed ad hoc, without a team identifier; leftovers could not be removed; or the directory is broken (`claude` missing beside `claude.real`, or `claude.real` missing beside a shim-sized `claude`, with or without a record). Nothing was changed | an ad hoc or small `claude` is another tool's work: put Desktop's file back first (a Desktop update brings a signed copy). For a broken directory, `souffleur uninstall` |
 | `backup` | cloning `claude.app` into `state/originals/<key>/` failed, or the copy did not match the manifest. Nothing in the bundle was changed | free disk space. Cloning is free only on the same APFS volume; with `$SOUFFLEUR_DIR` elsewhere it is a full 300 MB copy |
 | `entitlements` | `codesign -d --entitlements` failed; an unsigned CLI is refused | check that `/usr/bin/codesign` works; an unsigned `claude` was not Desktop's |
 | `stage-real` | cloning or re-signing `claude.real` failed (on an SSH host: copying it, or the copy's sha256 differed) | read codesign's output in the error |
@@ -140,7 +141,7 @@ Shown only for Desktop and SSH-host CLIs.
 **`build X, mode M (why)`**, followed by:
 
 1. `; the plugin is at Y`: the shim in this version directory is another build than the plugin's. With `consent`, this session's hook has already upgraded it if it was older; sessions started afterwards run the plugin's build.
-2. `; it reads another config directory than this session`: `SOUFFLEUR_DIR` reaches the shim only from the environment Desktop starts with. See the hook's error line above.
+2. `; it reads another config directory than this session`: `SOUFFLEUR_DIR` reaches the shim only from the environment Desktop starts with. See the hook's error line above. A shim older than the marker's `dir` key leaves the question open, and nothing is said.
 
 **`mode passthrough (<why>)`.** The shim exec'd the real CLI without rewriting:
 
@@ -148,7 +149,7 @@ Shown only for Desktop and SSH-host CLIs.
 | :- | :- | :- |
 | `off` | `off` existed when the CLI started | `/souffleur on` |
 | `no-config` | the config directory does not exist; the shim never creates it | create it (on an SSH host, `mkdir -p ~/.claude/souffleur`) |
-| `schema` | `schema` holds a number above 1 or not one integer | a newer souffleur wrote it: update, or fix the file |
+| `schema` | `schema` is a regular file holding a number above 1, or text that is not one integer | a newer souffleur wrote it: update, or fix the file |
 | `not-stream` | the CLI was not started as a stream-json session | expected for `--version` and subcommands. For a Desktop session it means Desktop no longer puts `--input-format stream-json` in argv, for example because it passes `--args-from-env` ([Things that will bite you](../README.md#things-that-will-bite-you), item 3); open an issue |
 | `spawn-failed` | the filter could not be started, or its pipe could not become stdin; the real CLI was exec'd with Desktop's stdin | `shim.log` has the errno, `shim.jsonl` the error; `souffleur doctor` |
 
@@ -173,7 +174,7 @@ Claude Code before 2.1.345 has no `$.fs.remove` for mods. Run the `rm` command t
 
 ## The CLI exits 127 at once
 
-`souffleur: the real Claude Code CLI is missing beside <path>; reinstall this Desktop version or run souffleur uninstall` on the CLI's stderr: the shim is in place but `claude.real` is gone, so the shim does what a missing executable does. `souffleur uninstall` restores the version from its backup; if there is none, delete the version directory and let Desktop download it again. `souffleur: exec <path>: …` with the same status means `claude.real` is there but could not be started.
+`souffleur: the real Claude Code CLI is missing beside <path>; reinstall this Desktop version or run souffleur uninstall` on the CLI's stderr: the shim is in place but `claude.real` is gone, so the shim does what a missing executable does. `souffleur status` and `doctor` call that version directory broken, with or without its `.souffleur.json`, and `souffleur uninstall` restores it from its backup; if there is none, delete the version directory and let Desktop download it again. `souffleur: exec <path>: …` with the same status means `claude.real` is there but could not be started.
 
 ## `souffleur install` says macOS refused to write
 
@@ -181,7 +182,7 @@ Changing Desktop's files needs the App Management permission. Allow the terminal
 
 ## `souffleur install: no Desktop CLI found`
 
-Nothing under `~/Library/Application Support/Claude/claude-code/` on macOS, or `~/.claude/remote/ccd-cli/` on Linux. Open a Desktop session (or, on an SSH host, connect from Desktop) first, or pass the path: a `…/claude-code/<version>/<hash>` directory, its `claude.app` or `claude.app/Contents/MacOS`, or a file in `~/.claude/remote/ccd-cli/`.
+Nothing under `~/Library/Application Support/Claude/claude-code/` on macOS, or `~/.claude/remote/ccd-cli/` on Linux. Open a Desktop session (or, on an SSH host, connect from Desktop) first, or pass the path: a `~/Library/Application Support/Claude/claude-code/<version>/<hash>` directory, its `claude.app` or `claude.app/Contents/MacOS`, or a file in `~/.claude/remote/ccd-cli/`. A copy of a version directory anywhere else is not a Desktop CLI: the hook's housekeeping keeps backups only for version directories under Desktop's own.
 
 ## `souffleur uninstall` says the next Desktop session installs the shim again
 

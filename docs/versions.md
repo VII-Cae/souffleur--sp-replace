@@ -15,7 +15,7 @@ Machine for everything on macOS: macOS 27.0 (26A428), arm64. Desktop 19.9903.1, 
 | Install sequence, E7 | macOS 27.0, real `codesign` | install, upgrade, uninstall and rollback on a bundle signed with the hardened runtime and entitlements, byte-identical afterwards; refusal of an ad hoc original; recovery from four half-done states; a damaged backup | this build |
 | Shim topology | macOS 27.0, Go 1.27.5 | the CLI keeps the shim's pid; a SIGKILL to it leaves no process; the filter outlives group signals and ends with its CLI; `off` and `schema` read for every message (`internal/shim`: the built binary in front of a stand-in CLI script) | this build |
 | Hook | macOS 27.0, Go 1.27.5 | the built binary end to end on stand-in process chains, quiet, under 50 ms on the terminal path (9 ms measured) | this build |
-| Mod | CLI 2.1.332 | `claude plugin test` (111 tests) and `claude plugin validate` pass | this build |
+| Mod | CLI 2.1.332 | `claude plugin test` (113 tests) and `claude plugin validate` pass | this build |
 | Terminal, background sessions, VS Code | | the body swapped in real sessions; VS Code's own appended block stays | earlier build of the mod; this build pending |
 | `-p`, Python Agent SDK | CLI 2.1.335, claude-agent-sdk 0.2.177 | how `system_prompt` maps to flags, and the identity lines | no souffleur code involved |
 | Desktop SSH session, Linux host | Desktop 19.9903.1 over SSH to Ubuntu 24.04 arm64 (a VM), remote CLI 2.1.345 | the shim, installed by hand into `~/.claude/remote/ccd-cli/`, rewrote the appended block (23,405 characters in); after a VM restart and a reconnect, Desktop reported the CLI as cached, the shim stayed, and both CLIs Desktop then started went through it | earlier build of the shim |
@@ -24,6 +24,6 @@ Machine for everything on macOS: macOS 27.0 (26A428), arm64. Desktop 19.9903.1, 
 | JetBrains | | | untested |
 | Windows | | | unsupported |
 
-In CI (GitHub-hosted runners, Go 1.27.5) the Go tests (with `-race`), `scripts/test-launch.sh` and `scripts/test-release.sh` run on macOS and Ubuntu; `claude plugin validate` and `claude plugin test` run with Claude Code 2.1.332 from npm; the cross-build and packaging run on Ubuntu. Releases are rebuilt on macOS after the same checks pass on the tagged commit.
+In CI (GitHub-hosted runners, Go 1.27.5) the Go tests (with `-race`), `scripts/test-launch.sh` and `scripts/test-release.sh` run on macOS and Ubuntu; `scripts/test-manifest.sh`, `claude plugin validate` and `claude plugin test` run with Claude Code 2.1.332 from npm; the cross-build and packaging run on Ubuntu. Releases are rebuilt on macOS after the same checks pass on the tagged commit.
 
 When you check a version not listed here, the useful facts are: the Desktop app version (About Claude), the CLI version in the version directory's path, the `Prompt`, `Hook` and `Shim` lines of `/souffleur status`, and the length and first line of each block in the transcript's `prompt_snapshot`.

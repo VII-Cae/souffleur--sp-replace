@@ -101,7 +101,7 @@ claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 ```
 
-终端、background session、VS Code、JetBrains和Desktop的Code tab读的是同一套插件，这一步全部覆盖。把文字放好（见下），开新会话。
+终端、background session、VS Code和Desktop的Code tab读的是同一套插件，这一步全部覆盖。JetBrains在IDE的终端里起CLI，按理和终端会话一样，但没有测过。把文字放好（见下），开新会话。
 
 要换Desktop的追加段，在Desktop的Code会话里跑一次：
 
@@ -141,11 +141,11 @@ Desktop的shim只能从Desktop自己启动时的环境里看到`SOUFFLEUR_DIR`�
 | `off` | 全部 | 存在时一切原样放行：mod发出Claude Code自己的提示词，shim把每一行原样转发（每条消息都重新检查，所以已经在跑的CLI也听它的），hook什么都不装、不升级，但`/souffleur desktop off`之后照样还原。`/souffleur off`建它，`/souffleur on`删它。 |
 | `consent` | hook | `/souffleur desktop on`建的。有它，hook才往Desktop里装。 |
 | `uninstall` | hook | `/souffleur desktop off`建的，同时删掉`consent`。每个Desktop版本的下一场会话把自己的CLI还原，有`off`也一样；全部还原完，这个文件自己消失。 |
-| `schema` | shim、hook | 一个整数，`1`。不存在或空白都当`1`。更大的数，或者不是一个整数：shim放行，hook不安装也不升级。 |
+| `schema` | shim、hook | 一个整数，`1`。不存在或空白都当`1`。更大的数，或者内容不是一个整数：shim放行，hook不安装也不升级。 |
 
 每个文件只有在它是不超过4 MiB的普通文件时才读，开头的BOM去掉；别的东西（FIFO、目录、更大的文件）一律当不存在，所以放错的文件永远卡不住会话。
 
-souffleur自己写`state/`（会话报告和compose记录，各留最新200份；`installs.jsonl`，每次安装、升级、卸载或失败一行；`heal/`，hook对每个Desktop版本的退避状态；`originals/<版本>/`，Desktop bundle逐字节的备份）、`log/shim.log`和`log/shim.jsonl`（超过1 MiB轮转）、`originals/`（Desktop发来的原文，留最新50份）。安装锁不在这里，它放在每个版本目录旁边。[examples/](examples/)里有中性的`prompt.md`和`append.md`，可以拿来改。
+souffleur自己写`state/`（会话报告和compose记录各留200份：当前会话的那份，加上最新的199份；`installs.jsonl`，每次安装、升级、卸载或失败一行；`heal/`，hook对每个Desktop版本的退避状态；`originals/<版本>-<hash>/`，Desktop bundle逐字节的备份，每个版本目录一份）、`log/shim.log`和`log/shim.jsonl`（超过1 MiB轮转）、`originals/`（Desktop发来的原文，留最新50份）。安装锁不在这里，它放在每个版本目录旁边。[examples/](examples/)里有中性的`prompt.md`和`append.md`，可以拿来改。
 
 想从Desktop的原文改起：装好shim、先不放`append.md`，每场会话都会把Desktop发来的那段存成`originals/latest.md`。复制成`append.md`再改。删掉开新会话、任务清单、浏览器、预览、模拟器那几部分说明，工具还在，模型却不知道该怎么用了。
 
@@ -215,27 +215,29 @@ go test ./...                    # Go 1.27.5，只用标准库
 claude plugin test plugin        # mod
 sh scripts/test-launch.sh        # launch.sh
 sh scripts/test-release.sh       # release.sh
+sh scripts/test-manifest.sh      # hooks.json的结构（要装jq）
 ```
 
 在macOS 27 arm64、Go 1.27.5和Claude Code 2.1.332上：
 
 | 测试 | 数量 | 守的是什么 |
 | :- | :- | :- |
-| `internal/config` | 4个测试 | `SOUFFLEUR_DIR`（绝对路径、`~/`、不认相对路径），遇到FIFO不会卡住、有大小上限的读取函数，`schema`文件 |
+| `internal/config` | 5个测试 | `SOUFFLEUR_DIR`（绝对路径、`~/`、不认相对路径），遇到FIFO不会卡住、有大小上限的读取函数，`schema`文件，以及读取函数拒读的`schema`当作不存在 |
 | `internal/marker` | 1个测试 | marker写出再读回，以及它的五种状态 |
 | `internal/proc` | 6个测试，11个子测试 | `ps`和`/proc`的解析，越过shell往上找 |
-| `internal/shim` | 57个测试，6个子测试 | 早期shim测试集分成26节的79条断言；和早期shim输出逐字节对照的golden帧；角色规则、每条路径上的marker、schema、默认关的subagent开关、日志、originals上限；以及进程拓扑：CLI沿用shim的pid，SIGKILL之后不留进程，filter扛得住发给整个进程组的信号、CLI一走它也走，`off`和`schema`每条消息现读，读配置永远不卡，多个进程在同一把锁下轮转日志 |
-| `internal/hook` | 32个测试，91个子测试 | 各种进程链（终端、VS Code、Desktop、SSH、Desktop里再起的`claude`、预热的spare）、marker的几种状态和目录核对、按设计顺序的每一种action、退避和7天窗口、25秒期限和临时报告、清理；以及编出来的二进制端到端跑，stdout和stderr一个字都不能漏，终端路径不超过50 ms |
-| `internal/install` | 64个测试，55个子测试 | 安装、升级、接管、卸载；每一步在改动之后依次失败，看回滚；任何一步被杀之后能恢复；被放回原样的bundle、损坏的和保留的备份、还原时绝不重建已删的版本目录、清理旧备份；跨进程的锁和期限；`status`和`doctor`；E7 |
-| mod | 111个测试 | 会话判定规则和Desktop兜底、主体和`drop-sections`、段的顺序、读配置、记录、每一个`/souffleur`子命令、status的文字 |
+| `internal/shim` | 58个测试，6个子测试 | 早期shim测试集分成26节的79条断言；和早期shim输出逐字节对照的golden帧；角色规则、每条路径上的marker、schema、默认关的subagent开关、日志、originals上限；以及进程拓扑：CLI沿用shim的pid，SIGKILL之后不留进程，filter扛得住发给整个进程组的信号、CLI一走它也走，`off`和`schema`每条消息现读，读配置永远不卡，多个进程在同一把锁下轮转日志，等这把锁500 ms还没等到的shim不带锁直接追加，不让会话卡住 |
+| `internal/hook` | 33个测试，92个子测试 | 各种进程链（终端、VS Code、Desktop、SSH、Desktop里再起的`claude`、预热的spare）、marker的几种状态和目录核对、按设计顺序的每一种action、只自动升级到严格更新的版本、退避和7天窗口、25秒期限和临时报告、清理；它写出的报告和mod测试共用的样本逐项对照；以及编出来的二进制端到端跑，stdout和stderr一个字都不能漏，终端路径不超过50 ms |
+| `internal/install` | 68个测试，55个子测试 | 安装、升级、接管、卸载；每一步在改动之后依次失败，看回滚；任何一步被杀之后能恢复；被放回原样的和坏掉的bundle（shim旁边没有真CLI，有没有记录都算）、损坏的和保留的备份、还原时绝不重建已删的版本目录、清理旧备份，以及Desktop自己的目录以外不认目标；跨进程的锁和期限；`status`（marker的每种状态、每种action都用文字说清）和`doctor`；E7 |
+| mod | 113个测试 | 会话判定规则和Desktop兜底、主体和`drop-sections`、段的顺序、读配置、记录及其清理、每一个`/souffleur`子命令、status的文字，喂进去的报告和hook实际写出的一模一样 |
 | `launch.sh` | 43项检查 | 安静、二进制失败也退出0、拷贝和旧build清理、时钟错乱、别的会话同时清理、各种拒绝情形 |
 | `release.sh` | 14项检查 | 未提交和未跟踪的文件永远进不了zip、各种拒绝情形、打包失败时工作区保持原样 |
+| `hooks.json` | 13项检查 | SessionStart hook放在`"hooks"`这一层里、和`"modules"`并列，matcher、命令和timeout都对；拒绝没有这一层包裹的写法（`claude plugin validate`照样放行，Claude Code却会悄悄丢掉它），另外十一种错误写法也拒绝，其中包括根本不是JSON的文件 |
 
-Go测试一共164个，连同子测试327个；install里有一个测试是锁测试用的辅助进程，单独跑时会自己跳过。
+Go测试一共171个，连同子测试335个；install里有一个测试是锁测试用的辅助进程，单独跑时会自己跳过。
 
 E7（`TestEndToEndOnARealBundle`）先编一个替身CLI，用真的`codesign`连同hardened runtime和entitlements签好一个bundle。它先要求第1步拒绝这个ad hoc签名的替身，不把它当原件。然后安装，检查封印，确认CLI经shim照样能起、entitlements和hardened runtime都在；升级；卸载，要求版本目录里每个文件都和安装前逐字节相同。接着故意让`record`这一步在bundle重签之后失败，要求回滚还原出同样的字节；再用四种方式把目录弄成半途状态（swap之后被杀、原件被放回记录底下、`claude.real`被别的工具挪回去并重签、卸载还原到一半被杀），要求安装和卸载把每个字节都还回来；最后弄坏备份，要求卸载绕开它、下一次安装换掉它。Linux上换成改名布局的端到端测试。
 
-CI在macOS和Linux上跑`go vet`和`go test -race`，加上`launch.sh`和`release.sh`的检查、用npm上的Claude Code 2.1.332跑`claude plugin validate`和`claude plugin test`、交叉编译和打包，以及shellcheck。发布流程在重新打包之前，先在打tag的提交上把这些检查再跑一遍。
+CI在macOS和Linux上跑`go vet`和`go test -race`，加上`launch.sh`和`release.sh`的检查、`hooks.json`的检查、用npm上的Claude Code 2.1.332跑`claude plugin validate`和`claude plugin test`、交叉编译和打包，以及shellcheck。发布流程在重新打包之前，先在打tag的提交上把这些检查再跑一遍。
 
 ---
 

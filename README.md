@@ -101,7 +101,7 @@ claude plugin marketplace add VII-Cae/souffleur--sp-replace
 claude plugin install souffleur@souffleur
 ```
 
-This covers the terminal, background sessions, VS Code, JetBrains and the Desktop Code tab, which all read the same plugins. Put your text in place (below), then start a new session.
+This covers the terminal, background sessions, VS Code and the Desktop Code tab, which all read the same plugins. JetBrains runs the CLI in the IDE's terminal and should behave as a terminal session, but it is untested. Put your text in place (below), then start a new session.
 
 For Desktop's appended block, run this once in a Desktop Code session:
 
@@ -141,11 +141,11 @@ In a session, `/souffleur` takes `status` (the default), `on`, `off`, `desktop o
 | `off` | all | While it exists everything passes through: the mod sends Claude Code's own prompt, the shim forwards every line unchanged (checked again for every message, so an already running CLI obeys it too), and the hook installs and upgrades nothing, though it still restores after `/souffleur desktop off`. `/souffleur off` creates it, `/souffleur on` removes it. |
 | `consent` | hook | Created by `/souffleur desktop on`. The hook installs into Desktop only when it exists. |
 | `uninstall` | hook | Created by `/souffleur desktop off`, which also removes `consent`. Each Desktop version's next session restores its CLI, even while `off` exists; the file goes once none is left. |
-| `schema` | shim, hook | One integer, `1`. Missing or blank means `1`. A larger number, or anything that is not one integer, makes the shim pass through and the hook install and upgrade nothing. |
+| `schema` | shim, hook | One integer, `1`. Missing or blank means `1`. A larger number, or text that is not one integer, makes the shim pass through and the hook install and upgrade nothing. |
 
-Each file is read only if it is a regular file of at most 4 MiB, without a leading BOM; anything else (a FIFO, a directory, a larger file) counts as missing, so a stray file can never hang a session.
+Each file is read only if it is a regular file of at most 4 MiB, and a leading UTF-8 BOM is stripped from what is read; anything else (a FIFO, a directory, a larger file) counts as missing, so a stray file can never hang a session.
 
-souffleur writes `state/` (session reports and compose records, the newest 200 of each; `installs.jsonl`, one line per install, upgrade, uninstall or failure; `heal/`, the hook's back-off state per Desktop version; `originals/<version>/`, the byte-for-byte backups of Desktop's bundle), `log/shim.log` and `log/shim.jsonl` (rotated past 1 MiB) and `originals/` (what Desktop sent, newest 50 kept). The install lock is not here: it sits beside each version directory. [examples/](examples/) has a neutral `prompt.md` and `append.md` to start from.
+souffleur writes `state/` (session reports and compose records, 200 of each, the current session's and the newest 199 others; `installs.jsonl`, one line per install, upgrade, uninstall or failure; `heal/`, the hook's back-off state per Desktop version; `originals/<version>-<hash>/`, the byte-for-byte backups of Desktop's bundle, one per version directory), `log/shim.log` and `log/shim.jsonl` (rotated past 1 MiB) and `originals/` (what Desktop sent, newest 50 kept). The install lock is not here: it sits beside each version directory. [examples/](examples/) has a neutral `prompt.md` and `append.md` to start from.
 
 To start from Desktop's own block: with the shim installed and no `append.md`, every session saves what Desktop sent to `originals/latest.md`. Copy it to `append.md` and edit. Without the parts on new sessions, the task list, the browser, previews and the simulator, those tools stay but the model no longer knows how they are meant to be used.
 
@@ -215,27 +215,29 @@ go test ./...                    # Go 1.27.5, standard library only
 claude plugin test plugin        # the mod
 sh scripts/test-launch.sh        # launch.sh
 sh scripts/test-release.sh       # release.sh
+sh scripts/test-manifest.sh      # the shape of hooks.json (needs jq)
 ```
 
 On macOS 27 arm64, Go 1.27.5 and Claude Code 2.1.332:
 
 | Suite | Count | What it guards |
 | :- | :- | :- |
-| `internal/config` | 4 tests | `SOUFFLEUR_DIR` (absolute, `~/`, relative ignored), the reader that never blocks on a FIFO and caps size, the `schema` file |
+| `internal/config` | 5 tests | `SOUFFLEUR_DIR` (absolute, `~/`, relative ignored), the reader that never blocks on a FIFO and caps size, the `schema` file, which reads as missing when the reader refuses it |
 | `internal/marker` | 1 test | the marker's round trip and its five states |
 | `internal/proc` | 6 tests, 11 subtests | `ps` and `/proc` parsing, walking past shells |
-| `internal/shim` | 57 tests, 6 subtests | the 79 assertions of the earlier shim's suite in 26 sections; golden frames compared byte for byte with what the earlier shim sent; the role rule, the marker on every path, schema, the opt-in gate, logs and the cap on originals; and the topology: the CLI keeps the shim's pid, a SIGKILL leaves no process behind, the filter survives group signals and ends when its CLI does, `off` and `schema` are read for every message, config reads never block, logs rotate under one lock across processes |
-| `internal/hook` | 32 tests, 91 subtests | process chains (terminal, VS Code, Desktop, SSH, a `claude` started inside Desktop, the prewarmed spare), the marker states and the dir check, every action in design order, back-off and the 7-day window, the 25 second deadline and the provisional report, housekeeping; the built binary end to end, with nothing on stdout or stderr and the terminal path under 50 ms |
-| `internal/install` | 64 tests, 55 subtests | install, upgrade, adoption, uninstall; every step failing in turn after it changed the tree, and the rollback; a kill at any step, recovered; put-back bundles, damaged and kept backups, restores that never recreate a deleted version directory, pruning; locks across processes and deadlines; `status` and `doctor`; E7 |
-| mod | 111 tests | the session rule and the Desktop fallback, the body and `drop-sections`, section order, config reads, records, every `/souffleur` subcommand, the status text |
+| `internal/shim` | 58 tests, 6 subtests | the 79 assertions of the earlier shim's suite in 26 sections; golden frames compared byte for byte with what the earlier shim sent; the role rule, the marker on every path, schema, the opt-in gate, logs and the cap on originals; and the topology: the CLI keeps the shim's pid, a SIGKILL leaves no process behind, the filter survives group signals and ends when its CLI does, `off` and `schema` are read for every message, config reads never block, logs rotate under one lock across processes, and a shim that waits 500 ms for that lock in vain appends without it rather than hold the session up |
+| `internal/hook` | 33 tests, 92 subtests | process chains (terminal, VS Code, Desktop, SSH, a `claude` started inside Desktop, the prewarmed spare), the marker states and the dir check, every action in design order, upgrades only to a strictly newer version, back-off and the 7-day window, the 25 second deadline and the provisional report, housekeeping; the report it writes against the fixture the mod's tests use; the built binary end to end, with nothing on stdout or stderr and the terminal path under 50 ms |
+| `internal/install` | 68 tests, 55 subtests | install, upgrade, adoption, uninstall; every step failing in turn after it changed the tree, and the rollback; a kill at any step, recovered; put-back and broken bundles (a shim without its real CLI, record or not), damaged and kept backups, restores that never recreate a deleted version directory, pruning, and no target outside Desktop's own directory; locks across processes and deadlines; `status` (every marker state and action in words) and `doctor`; E7 |
+| mod | 113 tests | the session rule and the Desktop fallback, the body and `drop-sections`, section order, config reads, records and their pruning, every `/souffleur` subcommand, the status text, from reports shaped as the hook writes them |
 | `launch.sh` | 43 checks | silent, exit 0 even when the binary fails, copy and build pruning, clock skew, a concurrent prune, refusal cases |
 | `release.sh` | 14 checks | uncommitted and untracked files never reach the zip, refusals, a failed package leaves the tree as it was |
+| `hooks.json` | 13 checks | the SessionStart hook under the `"hooks"` wrapper next to `"modules"`, its matcher, command and timeout; the wrapper-less form, which `claude plugin validate` passes and Claude Code then drops, is refused, and so are eleven other wrong forms, a file that is not JSON among them |
 
-164 Go tests in all, 327 with their subtests; one install test is a helper process for the lock test and skips itself when run on its own.
+171 Go tests in all, 335 with their subtests; one install test is a helper process for the lock test and skips itself when run on its own.
 
 E7 (`TestEndToEndOnARealBundle`) builds a stand-in CLI and signs a bundle with the real `codesign`, hardened runtime and entitlements included. It first requires step 1 to refuse the ad hoc stand-in as an original. Then it installs, checks the seal and that the CLI still starts through the shim with its entitlements and hardened runtime, upgrades, uninstalls, and requires every file of the version directory to be byte-identical to before. It makes the `record` step fail after the bundle has been re-sealed and requires the rollback to restore the same bytes; leaves the directory half done four ways (killed after the swap, the original put back under the record, `claude.real` moved back and re-signed by another tool, an uninstall killed mid-restore) and requires install and uninstall to bring every byte back; and damages the backup, which uninstall must work around and the next install must replace. On Linux, the rename layout's end-to-end test runs in its place.
 
-CI runs `go vet` and `go test -race` on macOS and Linux, the `launch.sh` and `release.sh` checks, `claude plugin validate` and `claude plugin test` with Claude Code 2.1.332 from npm, the cross-build and packaging, and shellcheck. The release workflow runs the same checks on the tagged commit before it rebuilds the zip.
+CI runs `go vet` and `go test -race` on macOS and Linux, the `launch.sh` and `release.sh` checks, the `hooks.json` check, `claude plugin validate` and `claude plugin test` with Claude Code 2.1.332 from npm, the cross-build and packaging, and shellcheck. The release workflow runs the same checks on the tagged commit before it rebuilds the zip.
 
 ---
 
