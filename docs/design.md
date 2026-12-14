@@ -21,7 +21,7 @@ This is the contract between the parts of souffleur. Code that disagrees with it
 | `subagent-append.md` | shim | Experimental, absent by default. When non-blank, set as `appendSubagentSystemPrompt` in `initialize`, and the shim sets `CLAUDE_CODE_ENABLE_APPEND_SUBAGENT_PROMPT=1` for the child unless Desktop already set it. When absent or blank the variable is not added. |
 | `drop-servers` | shim | Experimental, absent by default. One MCP server name per line, `#` starts a comment. Removed from the Desktop-managed server lists in `initialize`, `claim_session` and `mcp_set_servers`. Names compare lowercased with every non-letter/digit turned into `_`. |
 | `off` | all | Exists: everything passes through. The mod returns the engine's prompt, the shim execs the real CLI, the hook does nothing. |
-| `schema` | shim, hook | One integer, currently `1`. Missing means `1`. Only ever raised for a breaking change; the shim passes through when it reads a number larger than it supports. |
+| `schema` | shim, hook | One integer, currently `1`. Missing, empty or only whitespace means `1`. Only ever raised for a breaking change; the shim passes through when it reads a number larger than it supports. |
 | `consent` | hook | Created by `/souffleur desktop on`. The hook installs the shim into Desktop only when this file exists. |
 | `uninstall` | hook | Created by `/souffleur desktop off` (which also removes `consent`). The next Desktop session's hook restores the version directory it runs from, then deletes this file once no installed version directory is left. |
 | `state/sessions/<session_id>.json` | hook writes, mod reads | One report per session, below. Newest 200 kept. |
@@ -30,7 +30,7 @@ This is the contract between the parts of souffleur. Code that disagrees with it
 | `state/locks/<key>.lock` | manager | `flock` per version directory. |
 | `state/heal/<key>.json` | hook | Counts reinstalls of the same version directory, for the give-up rule. |
 | `state/originals/<key>/` | manager | Byte-for-byte copy of what install replaced, plus `manifest.json`. |
-| `log/shim.log`, `log/shim.jsonl` | shim | Text log and one JSON summary per shim process. Each rotates to `.1` past 1 MiB. |
+| `log/shim.log`, `log/shim.jsonl` | shim | Text log, and one JSON object per shim process (build, real path, mode, why, which fields were present, which were replaced, removed or dropped, the shas of the originals). Each rotates to `.1` past 1 MiB. The record type is `shim.Record` in `internal/shim/logs.go`. |
 | `originals/` | shim | What Desktop sent before rewriting: `<sha12>.md`, `subagent-<sha12>.md`, and `latest.md`, `subagent-latest.md`. Newest 50 content files kept. |
 
 `<key>` names a version directory: for Desktop on macOS `<version>-<hash>` (for example `2.1.345-e2e7c90ab5e3`), for an SSH host the CLI file name. `<session_id>` is used only if it matches `[A-Za-z0-9_-]{1,128}`; otherwise the hook writes no report.
@@ -52,26 +52,29 @@ A process inherits the marker from whatever started it, so a `claude` started fr
 
 ## The hook: `souffleur hook`
 
-Started by `plugin/launch.sh` from the SessionStart command hook, declared under the `"hooks"` key of `plugin/hooks/hooks.json` next to `"modules"` (a SessionStart key outside that wrapper passes `claude plugin validate` and is then silently dropped). Matcher `startup|resume|clear|fork`, so every new session id gets a report; `compact` keeps the id and is left out. The command is `sh "${CLAUDE_PLUGIN_ROOT}/launch.sh"`, so the script needs no exec bit. Synchronous, timeout 10 seconds. Claude Code runs it through `/bin/sh -c`, with the session's working directory and no terminal. Rules:
+Started by `plugin/launch.sh` from the SessionStart command hook, declared under the `"hooks"` key of `plugin/hooks/hooks.json` next to `"modules"` (a SessionStart key outside that wrapper passes `claude plugin validate` and is then silently dropped). Matcher `startup|resume|clear|fork`, so every new session id gets a report; `compact` keeps the id and is left out. The command is `sh "${CLAUDE_PLUGIN_ROOT}/launch.sh"`, so the script needs no exec bit. Synchronous, timeout 30 seconds: a session that does nothing finishes in about 10 ms, and only the session that installs needs more (waiting up to 5 seconds for the lock, cloning and hashing the bundle, and the first launch of a freshly signed 300 MB binary, which macOS scans for about 3 seconds during the preflight). Claude Code runs it through `/bin/sh -c`, with the session's working directory and no terminal. `launch.sh` runs the binary as a child and then exits 0, so the hook's exit status never depends on the binary. Rules:
 
 1. **It writes nothing to stdout and nothing to stderr.** A SessionStart hook's stdout becomes model context. `launch.sh` points both at `/dev/null` before it starts the binary, and the binary does not rely on that.
 2. **It always exits 0**, whatever happens. Failures go into the report.
 3. It reads the hook input JSON from stdin (`session_id`, `source`, `cwd`, ...).
 4. When `off` exists it stops.
-5. **Find the CLI.** Walk up from the hook's own parent and skip shells (`sh`, `bash`, `zsh`, `dash`, `fish`, `env`). The first process that is not a shell is the CLI. On macOS the process table comes from one `ps -axo pid=,ppid=,comm=` call; on Linux from `/proc`. Do not take the first Desktop-looking process anywhere in the chain: a terminal `claude` started inside a Desktop session has the Desktop CLI as a grandparent.
+5. **Find the CLI.** Walk up from the hook's own parent and skip shells (`sh`, `bash`, `zsh`, `dash`, `fish`, `busybox`, `env`, also as login shells with a leading `-`). The first process that is not a shell is the CLI. On macOS each ancestor costs one `ps -ww -o pid=,ppid=,comm= -p <pid>` (about 3 ms; listing the whole table takes over 50 ms). There `comm` is the process's argv[0], not the path of its executable; Desktop and the shim always start the CLI with its absolute path, which is what the next step reads. On Linux the table comes from `/proc` (the `exe` link, falling back to argv[0]). Do not take the first Desktop-looking process anywhere in the chain: a terminal `claude` started inside a Desktop session has the Desktop CLI as a grandparent.
 6. **Classify the CLI** by its executable path:
    1. `desktop`: `.../claude-code/<version>/<hash>/claude.app/Contents/MacOS/claude` or `claude.real`.
    2. `ssh`: `$HOME/.claude/remote/ccd-cli/<name>` or `<name>.real`.
    3. `other`: anything else. Write the report with `surface: "other"` and stop. Terminal, background sessions, VS Code and JetBrains all end here within milliseconds.
 7. **Check the marker** against the CLI's pid as described above.
-8. **Decide:**
-   1. Marker valid and `build` equals ours: nothing to do.
-   2. `uninstall` exists: restore this version directory.
+8. **Decide** (an SSH host stops here with `none`; it is set up by hand):
+   1. `uninstall` exists: restore this version directory. This comes first, because every session of a working install would otherwise stop at the next rule.
+   2. Marker valid and `build` equals ours: nothing to do.
    3. No `consent`: nothing to do; the report says `no-consent` so `/souffleur status` can tell the person how to opt in.
-   4. The version directory holds our shim (its `.souffleur.json` names a build) and the marker is missing: this session was started before the install (Desktop keeps one prewarmed CLI). Nothing to do.
+   4. The version directory holds our shim (its `.souffleur.json` names a build and `claude.real` is there) and the marker is missing: this session was started before the install (Desktop keeps one prewarmed CLI). Nothing to do. A record next to an original-sized `claude` with no `claude.real` means the directory was put back under the record; that counts as no shim.
    5. Our shim with another build: upgrade (replace only the shim).
    6. No shim: install, unless the give-up rule says stop.
-9. **Give-up rule.** If the same version directory has needed a fresh install twice in a row while its version did not change, something else is undoing it (for example Desktop starting to verify its files). Stop healing it and report `gave-up`.
+9. **Give-up rule.** If the same version directory has needed a fresh install twice in a row while its CLI file did not change size, something else is undoing it (for example Desktop starting to verify its files). Stop healing it and report `gave-up`; the error names the file to delete to try again.
+10. **Housekeeping.** Prune `state/sessions` and `state/compose` to the newest 200 (the mod cannot delete files before Claude Code 2.1.345), and delete backups in `state/originals/` whose version directory Desktop has removed: each holds a clone of a 300 MB CLI that would otherwise keep its disk blocks for good.
+
+A marker with a protocol `v` this build does not know, or a `schema` above the one it supports, makes the hook stop with `none` and say so in `error`.
 
 ### The report: `state/sessions/<session_id>.json`
 
