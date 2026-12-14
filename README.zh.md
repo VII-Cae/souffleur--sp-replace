@@ -11,16 +11,16 @@
 
 | 入口 | 机制 | 早期版本 | 这一版 |
 | :- | :- | :- | :- |
-| 终端里的交互式CLI | mod | 是 | 待验 |
-| background session（`--bg`、agent view） | mod | 是 | 待验 |
-| VS Code扩展 | mod（扩展自己追加的那段保留） | 是 | 待验 |
+| Desktop的Code tab（macOS） | mod＋shim | 是 | 是 |
+| Desktop SSH session（Linux远端） | shim在远端手动装（`souffleur install`）；mod随远端装的插件 | shim是，重连不会盖掉；mod否 | shim是，mod是 |
+| Desktop里的subagent | shim设`appendSubagentSystemPrompt` | 是；这个字段没有公开文档，算实验性 | 是 |
+| 终端里的交互式CLI | mod | 是 | 是 |
+| background session（`--bg`、agent view） | mod | 是 | 是 |
+| VS Code扩展 | mod（扩展自己追加的那段保留） | 是 | 是 |
 | JetBrains | mod（插件在IDE的终端里起CLI） | 否 | 否 |
-| Desktop的Code tab（macOS） | mod＋shim | 是 | 待验 |
-| Desktop SSH session（Linux远端） | shim在远端手动装（`souffleur install`）；mod随远端装的插件 | shim是，重连不会盖掉；mod否 | 待验 |
-| Desktop里的subagent | shim设`appendSubagentSystemPrompt` | 是；这个字段没有公开文档，算实验性 | 待验 |
-| `-p`、Agent SDK | 用它们自带的`--system-prompt`和`system_prompt`，souffleur直接放行 | 官方有文档，不需要代码 | |
+| `-p`、Agent SDK | 用它们自带的`--system-prompt`和`system_prompt`，souffleur直接放行 | 官方有文档，不需要代码 | 直接放行，测过 |
 
-“早期版本：是”指真实会话的transcript里看到了替换后的文字，用的是本仓库整合之前的早期工具（一个mod，加一个由脚本安装的shim）。这一版的测试全部通过，其中shim的输出和早期shim逐字节对照过，但它还没在真实会话里跑过，这几项都是“待验”。[docs/versions.md](docs/versions.md)列出了版本，以及每一项依据的是什么。
+“早期版本：是”指真实会话的transcript里看到了替换后的文字，用的是本仓库整合之前的早期工具（一个mod，加一个由脚本安装的shim）。这一版在2026-12-14跑过真会话：标“是”的每一行，transcript的`prompt_snapshot`里都是换过的文字。另外拿一个假的API把装着的shim跑了一遍，覆盖真会话里少见的几条路：预热的CLI被认领、会话中途改`off`和`schema`、CLI被SIGKILL。[docs/versions.md](docs/versions.md)列出了版本，以及每一项依据的是什么。
 
 够不着的：
 
@@ -200,7 +200,7 @@ souffleur换的是主体和Desktop的追加段，请求里其余的部分都不�
 7. **写在Claude Code设置里的`SOUFFLEUR_DIR`到不了shim**。Desktop用它自己的环境起shim。要么把变量放在Desktop启动的地方，要么哪里都不设；shim读的目录和会话不一样时，`/souffleur status`会说出来。
 8. **一个版本老被还原，hook就不再修它**。如果有东西一次又一次把Desktop的文件放回原样，同一个版本7天内的第三次重新安装就不再进行，报告写`gave-up`。同一步连续失败三次也会让它停手。跑一次`/souffleur desktop on`，它就会再试。
 9. **`$.fs.remove`要Claude Code 2.1.345**。更早的版本里，`/souffleur on`和`/souffleur desktop on|off`删不掉该删的文件，会把要跑的`rm`命令打印出来。
-10. **SSH远端要手动**。Desktop每升级一次，就在远端再跑一次`souffleur install`。重连不会盖掉：Desktop只看CLI文件在不在。
+10. **SSH远端要手动**。Desktop每升级一次，就在远端再跑一次`souffleur install`。重连不会盖掉：Desktop只看CLI文件在不在。实测里远端的SessionStart hook也跑了，但它在远端只写报告、不安装，所以手动这一步省不掉。
 11. **App Management**。从终端跑`souffleur install`和`uninstall`，要先在“系统设置 › 隐私与安全性 › App管理（App Management）”里放行这个终端App。实测里Desktop起的会话写得进去。
 12. **重签过的CLI**可能让macOS再问一次桌面、文稿这类受保护文件夹的访问权限。
 13. **Desktop那段会变**。你的`append.md`不会跟着上游改。`originals/`里冒出新文件（按Desktop发来内容的sha命名）是最早的信号；拿`originals/latest.md`和你当初的底稿diff一下。

@@ -11,16 +11,16 @@ Two parts, one plugin:
 
 | Surface | Mechanism | Earlier build | This build |
 | :- | :- | :- | :- |
-| Interactive CLI in a terminal | mod | yes | pending |
-| Background sessions (`--bg`, agent view) | mod | yes | pending |
-| VS Code extension | mod (the extension's own appended block stays) | yes | pending |
+| Desktop Code tab (macOS) | mod + shim | yes | yes |
+| Desktop SSH session (Linux host) | shim installed on the host by hand (`souffleur install`); mod from the plugin installed on the host | shim yes, and reconnecting keeps it; mod no | shim yes, mod yes |
+| Subagents in Desktop | shim sets `appendSubagentSystemPrompt` | yes; the field is undocumented, so this is experimental | yes |
+| Interactive CLI in a terminal | mod | yes | yes |
+| Background sessions (`--bg`, agent view) | mod | yes | yes |
+| VS Code extension | mod (the extension's own appended block stays) | yes | yes |
 | JetBrains | mod (the plugin runs the CLI in the IDE's terminal) | no | no |
-| Desktop Code tab (macOS) | mod + shim | yes | pending |
-| Desktop SSH session (Linux host) | shim installed on the host by hand (`souffleur install`); mod from the plugin installed on the host | shim yes, and reconnecting keeps it; mod no | pending |
-| Subagents in Desktop | shim sets `appendSubagentSystemPrompt` | yes; the field is undocumented, so this is experimental | pending |
-| `-p`, Agent SDK | their own `--system-prompt` and `system_prompt`; souffleur passes through | documented, needs no code | |
+| `-p`, Agent SDK | their own `--system-prompt` and `system_prompt`; souffleur passes through | documented, needs no code | passes through, checked |
 
-"Earlier build: yes" means a real session's transcript showed the replaced text, using the earlier tools this repository consolidates (a mod, and a shim installed by a script). This build passes its test suites, which check the shim's output byte for byte against what that earlier shim sent, but it has not run in a real session yet: those checks are pending. [docs/versions.md](docs/versions.md) lists the versions and what each check rested on.
+"Earlier build: yes" means a real session's transcript showed the replaced text, using the earlier tools this repository consolidates (a mod, and a shim installed by a script). This build was checked in real sessions on 2026-12-14: on every surface marked yes, the transcript's `prompt_snapshot` showed the replaced text. A run of the installed shim against a stand-in API covered the paths a real session seldom takes: a prewarmed CLI being claimed, `off` and `schema` changed mid-session, and the CLI killed with SIGKILL. [docs/versions.md](docs/versions.md) lists the versions and what each check rested on.
 
 Out of reach:
 
@@ -200,7 +200,7 @@ souffleur replaces the body and Desktop's appended block. The rest of the reques
 7. **`SOUFFLEUR_DIR` in Claude Code's settings does not reach the shim.** Desktop starts the shim with Desktop's own environment. Put the variable where Desktop starts, or nowhere; `/souffleur status` says when the shim reads another directory than the session.
 8. **The hook stops healing a version that keeps getting undone.** If something puts Desktop's files back again and again, the third fresh install of one version within 7 days is not attempted, and the report says `gave-up`. Three failures in a row at the same step stop it as well. `/souffleur desktop on` lets it try again.
 9. **`$.fs.remove` needs Claude Code 2.1.345.** On older versions `/souffleur on` and `/souffleur desktop on|off` cannot delete the file they need to delete; they print the `rm` command to run instead.
-10. **SSH hosts by hand.** Run `souffleur install` on the host after each Desktop update there. Reconnecting does not undo it: Desktop checks only that the CLI file exists.
+10. **SSH hosts by hand.** Run `souffleur install` on the host after each Desktop update there. Reconnecting does not undo it: Desktop checks only that the CLI file exists. In the checks the SessionStart hook did run on the remote host, but there it only reports and never installs, so the manual step stays.
 11. **App Management.** `souffleur install` and `uninstall` from a terminal need the terminal app allowed under System Settings › Privacy & Security › App Management. Sessions started by Desktop could write there in testing.
 12. **The re-signed CLI** may make macOS ask again for access to protected folders such as Desktop and Documents.
 13. **Desktop's block changes.** Your `append.md` does not follow upstream edits. A new file in `originals/` (named by the sha of what Desktop sent) is the earliest sign; diff `originals/latest.md` against the version you started from.
