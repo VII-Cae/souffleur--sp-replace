@@ -52,7 +52,7 @@ A process inherits the marker from whatever started it, so a `claude` started fr
 
 ## The hook: `souffleur hook`
 
-Started by `plugin/launch.sh` from the SessionStart command hook (matcher `startup|resume`), synchronously, timeout 10 seconds. Rules:
+Started by `plugin/launch.sh` from the SessionStart command hook, declared under the `"hooks"` key of `plugin/hooks/hooks.json` next to `"modules"` (a SessionStart key outside that wrapper passes `claude plugin validate` and is then silently dropped). Matcher `startup|resume|clear|fork`, so every new session id gets a report; `compact` keeps the id and is left out. The command is `sh "${CLAUDE_PLUGIN_ROOT}/launch.sh"`, so the script needs no exec bit. Synchronous, timeout 10 seconds. Claude Code runs it through `/bin/sh -c`, with the session's working directory and no terminal. Rules:
 
 1. **It writes nothing to stdout and nothing to stderr.** A SessionStart hook's stdout becomes model context. `launch.sh` points both at `/dev/null` before it starts the binary, and the binary does not rely on that.
 2. **It always exits 0**, whatever happens. Failures go into the report.
@@ -124,7 +124,7 @@ The whole sequence took about 1.1 seconds on Desktop 2.1.345 (cloning 300 MB cos
 
 ### Linux layout: renamed real CLI (Desktop SSH host)
 
-The Desktop app keeps one file per version in `$HOME/.claude/remote/ccd-cli/` on the remote host. For a file `F`: copy it to `F.real.staged` (mode kept), rename to `F.real`, copy this binary to `F.staged` with mode 755, preflight `F.staged --version`, rename to `F`. The record goes to `F.souffleur.json`. `F.real` is byte-identical to the original, so uninstall renames it back.
+The Desktop app keeps one file per version in `$HOME/.claude/remote/ccd-cli/` on the remote host. Desktop's documentation says plugin hooks may be left out in SSH sessions, so on a remote host the hook cannot be relied on to install anything: the person runs `souffleur install` there once per Desktop version, and the hook only reports. For a file `F`: copy it to `F.real.staged` (mode kept), rename to `F.real`, copy this binary to `F.staged` with mode 755, preflight `F.staged --version`, rename to `F`. The record goes to `F.souffleur.json`. `F.real` is byte-identical to the original, so uninstall renames it back.
 
 ### `.souffleur.json`
 
@@ -149,9 +149,12 @@ Everything it does not understand passes through byte for byte. A failure to rea
 
 ## The mod
 
-1. `prompt.compose`: when `off` is absent and `prompt.md` has non-whitespace text, and the session is an interactive one (terminal, background session, IDE extension or Desktop; not `-p` and not the Agent SDK, which have `--system-prompt` and `system_prompt`), return the user's text as one section with `scope: "session"`, keeping the engine's `memory` and `env_info_simple` sections and every section another plugin added (ids containing `:`). Shared sections go before session sections. Record what it saw in `state/compose/<session_id>.json`: entrypoint, surfaces, model, the engine's section ids, the layout (`lean`, `full`, `bare`, or `unknown`), and whether it swapped.
-2. `/souffleur` (registered at `session.start`): `status`, `on`, `off`, `desktop on`, `desktop off`. `status` reads the files above and reports, for this session: whether the mod loaded and compose ran (if the command runs but compose never did, a guard such as `sec-default@builtin` is the likely cause), whether the body was swapped and in which layout, the hook report, and the newest shim log lines.
-3. The mod never starts processes and never makes network requests.
+1. `prompt.compose`: when `off` is absent and `prompt.md` has non-whitespace text, and the session is one a person works in, return the user's text as one section with `scope: "session"`, keeping the engine's `memory` and `env_info_simple` sections and every section another plugin added (ids containing `:`). Shared sections go before session sections, or the engine skips the hook.
+   1. **Which sessions.** Swap when `e.surfaces` is not empty (terminal, background session, VS Code, and Desktop from 2.1.345 on, which reports `["desktop"]`), or when `CLAUDE_CODE_ENTRYPOINT` is `claude-desktop` or `claude-vscode` and `e.traits` has no `print` (older Desktop builds compose with empty surfaces). Pass through otherwise: `-p` runs have entrypoint `sdk-cli`, the Agent SDK `sdk-py` or `sdk-ts`, and both carry the `print` trait; they have `--system-prompt` and `system_prompt` of their own. A `claude -p` started from a Desktop session's Bash tool inherits `claude-desktop` but has empty surfaces and `print`, so it passes through too. Sessions with the `teammate` trait pass through: a teammate's job comes from the prompt that spawned it.
+   2. **What it cannot reach.** Text added after compose: `--append-system-prompt` (which is where Desktop's appended block lands, hence the shim), MCP server instructions, the memory mechanics, output style instructions (sent as reminders), and everything when `--system-prompt`, an SDK string `systemPrompt` or `--agent` replaces the default prompt wholesale.
+   3. **Record.** `state/compose/<session_id>.json` (the id from `$.session.id()` at the time of the call; it changes on `/clear`, resume and fork): entrypoint, surfaces, traits, model, the engine's section ids, the layout (`lean` when `lean_body` is present, `full` when `intro` is, `bare` when `bare` is, `unknown` otherwise), and whether it swapped. `$.fs.write` creates directories and is not atomic, which is acceptable for a record.
+2. `/souffleur` (registered last inside the `session.start` hook, without `isTerminalOnly`, so it works in Desktop and VS Code): `status`, `on`, `off`, `desktop on`, `desktop off`. `status` reads the files above and reports, for this session: whether the mod loaded and compose ran (if the command runs but compose never did, a guard such as `sec-default@builtin` is the likely cause: it skips `prompt.compose` but not `command.run`), whether the body was swapped and in which layout, the hook report, and the newest shim log lines. Switching a file off uses `$.fs.remove`, which exists from Claude Code 2.1.345; on older versions the command says which file to delete by hand.
+3. The mod never starts processes and never makes network requests. Every host call is spelled literally (`$.env.get('HOME')`, never `$.env.get(name)`): the engine scans the module's calls and refuses to load one that uses `$` or its members as values.
 
 ## Compatibility rules
 
