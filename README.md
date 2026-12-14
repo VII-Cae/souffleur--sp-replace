@@ -11,13 +11,13 @@ Two parts, one plugin:
 
 | Surface | Mechanism | Earlier build | This build |
 | :- | :- | :- | :- |
+| Desktop Code tab (macOS) | mod + shim | yes | pending |
+| Desktop SSH session (Linux host) | shim installed on the host by hand (`souffleur install`); mod from the plugin installed on the host | shim yes, and reconnecting keeps it; mod no | pending |
+| Subagents in Desktop | shim sets `appendSubagentSystemPrompt` | yes; the field is undocumented, so this is experimental | pending |
 | Interactive CLI in a terminal | mod | yes | pending |
 | Background sessions (`--bg`, agent view) | mod | yes | pending |
 | VS Code extension | mod (the extension's own appended block stays) | yes | pending |
 | JetBrains | mod (the plugin runs the CLI in the IDE's terminal) | no | no |
-| Desktop Code tab (macOS) | mod + shim | yes | pending |
-| Desktop SSH session (Linux host) | shim installed on the host by hand (`souffleur install`); mod from the plugin installed on the host | shim yes, and reconnecting keeps it; mod no | pending |
-| Subagents in Desktop | shim sets `appendSubagentSystemPrompt` | yes; the field is undocumented, so this is experimental | pending |
 | `-p`, Agent SDK | their own `--system-prompt` and `system_prompt`; souffleur passes through | documented, needs no code | |
 
 "Earlier build: yes" means a real session's transcript showed the replaced text, using the earlier tools this repository consolidates (a mod, and a shim installed by a script). This build passes its test suites, which check the shim's output byte for byte against what that earlier shim sent, but it has not run in a real session yet: those checks are pending. [docs/versions.md](docs/versions.md) lists the versions and what each check rested on.

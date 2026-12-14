@@ -11,13 +11,13 @@
 
 | 入口 | 机制 | 早期版本 | 这一版 |
 | :- | :- | :- | :- |
+| Desktop的Code tab（macOS） | mod＋shim | 是 | 待验 |
+| Desktop SSH session（Linux远端） | shim在远端手动装（`souffleur install`）；mod随远端装的插件 | shim是，重连不会盖掉；mod否 | 待验 |
+| Desktop里的subagent | shim设`appendSubagentSystemPrompt` | 是；这个字段没有公开文档，算实验性 | 待验 |
 | 终端里的交互式CLI | mod | 是 | 待验 |
 | background session（`--bg`、agent view） | mod | 是 | 待验 |
 | VS Code扩展 | mod（扩展自己追加的那段保留） | 是 | 待验 |
 | JetBrains | mod（插件在IDE的终端里起CLI） | 否 | 否 |
-| Desktop的Code tab（macOS） | mod＋shim | 是 | 待验 |
-| Desktop SSH session（Linux远端） | shim在远端手动装（`souffleur install`）；mod随远端装的插件 | shim是，重连不会盖掉；mod否 | 待验 |
-| Desktop里的subagent | shim设`appendSubagentSystemPrompt` | 是；这个字段没有公开文档，算实验性 | 待验 |
 | `-p`、Agent SDK | 用它们自带的`--system-prompt`和`system_prompt`，souffleur直接放行 | 官方有文档，不需要代码 | |
 
 “早期版本：是”指真实会话的transcript里看到了替换后的文字，用的是本仓库整合之前的早期工具（一个mod，加一个由脚本安装的shim）。这一版的测试全部通过，其中shim的输出和早期shim逐字节对照过，但它还没在真实会话里跑过，这几项都是“待验”。[docs/versions.md](docs/versions.md)列出了版本，以及每一项依据的是什么。
