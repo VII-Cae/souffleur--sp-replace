@@ -252,7 +252,7 @@ Go测试一共182个，连同子测试388个；install里有一个测试是锁�
 
 E7（`TestEndToEndOnARealBundle`）先编一个替身CLI，用真的`codesign`连同hardened runtime和entitlements签好一个bundle。它先要求第1步拒绝这个ad hoc签名的替身，不把它当原件。然后安装（暂存的CLI和shim在bundle外面签名、试跑），检查封印，确认CLI经shim照样能起、entitlements和hardened runtime都在；升级；卸载，要求版本目录里每个文件都和安装前逐字节相同。接着故意让`record`这一步在bundle重签之后失败，要求回滚还原出同样的字节；再用四种方式把目录弄成半途状态（swap之后被杀、原件被放回记录底下、`claude.real`被别的工具挪回去并重签、卸载还原到一半被杀），要求安装和卸载把每个字节都还回来；最后弄坏备份，要求卸载绕开它、下一次安装换掉它。Linux上换成改名布局的端到端测试。
 
-CI配置为在macOS和Linux上跑`go vet`和`go test -race`，加上`launch.sh`和`release.sh`的检查、`hooks.json`的检查、用npm上的Claude Code 2.1.332跑`claude plugin validate`和`claude plugin test`、交叉编译和打包，以及shellcheck；发布工作流则在打tag的提交上把这些检查再跑一遍，然后才重新打包。CI在GitHub的macOS（arm64）和Ubuntu（x86-64）机器上都已通过；发布工作流还没有跑过。上面的数字是在Mac上数的；Go测试在本地一台Linux arm64虚拟机里带`-race`也能通过。macOS amd64的二进制只做过交叉编译，从没执行过。
+CI配置为在macOS和Linux上跑`go vet`和`go test -race`，加上`launch.sh`和`release.sh`的检查、`hooks.json`的检查、用npm上的Claude Code 2.1.332跑`claude plugin validate`和`claude plugin test`、交叉编译和打包，以及shellcheck；发布工作流则在打tag的提交上把这些检查再跑一遍，然后才重新打包。CI在GitHub的macOS（arm64）和Ubuntu（x86-64）机器上都已通过；发布工作流在GitHub的macOS机器上重建的v0.1.0 zip，和`scripts/release.sh`在本地打出的逐字节相同。上面的数字是在Mac上数的；Go测试在本地一台Linux arm64虚拟机里带`-race`也能通过。macOS amd64的二进制只做过交叉编译，从没执行过。
 
 ---
 
