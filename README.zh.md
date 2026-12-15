@@ -1,5 +1,7 @@
 # souffleur
 
+![souffleur：把Claude Code的系统提示词换成你自己的，终端、VS Code和Desktop都能换](docs/images/cover.png)
+
 把Claude Code系统提示词的主体换成你自己写的文字，终端、background session、VS Code和Desktop都生效。MIT。
 
 [English →](README.md)

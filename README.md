@@ -1,5 +1,7 @@
 # souffleur
 
+![souffleur: swap Claude Code's system prompt for your own, in the terminal, VS Code and Desktop](docs/images/cover.png)
+
 Replace the main body of Claude Code's system prompt with your own text, in the terminal, background sessions, VS Code and the Desktop app. MIT.
 
 [中文版 →](README.zh.md)
