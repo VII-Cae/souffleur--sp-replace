@@ -145,7 +145,7 @@ Before this layout, the shim spawned the CLI as a child and forwarded signals; a
 
 1. `stdin closed`: Desktop closed stdin. The CLI sees EOF once the filter is gone.
 2. `pipe broken`: the CLI closed its stdin or is gone.
-3. `parent gone`: the CLI exited while Desktop's stdin was still open. The filter checks its parent pid once a second; on Linux the kernel also kills it (`Pdeathsig`) when the thread that started it, the one that became the CLI, ends. It never outlives its CLI.
+3. `parent gone`: the CLI exited while Desktop's stdin was still open. The filter checks its parent pid every 250 ms; on Linux the kernel also signals it (`Pdeathsig`, `SIGWINCH`, whose default action is to be ignored, so a CLI that dies before the filter has set up its handler cannot kill it unrecorded) when the thread that started it, the one that became the CLI, ends. It never outlives its CLI, and it writes its record on the way out.
 
 The filter writes its record to `shim.jsonl` before it exits, and the pipe closes only then, so whoever reads `shim.jsonl` after the CLI has exited finds the record there.
 
