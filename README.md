@@ -199,6 +199,8 @@ souffleur replaces the body and Desktop's appended block, and puts `websearch.md
 8. **System reminders** inside the conversation, and the text of the output style in use, which is sent with every request.
 9. **Blocks the server adds**, whose text you cannot change. One of them, a section of safety rules, is triggered when Desktop's built-in browser, computer-use or simulator tools are in the tool list; listing those servers in `drop-servers` keeps it out.
 
+The text of three things souffleur leaves alone, as they were in December 2026, is in [docs/prompts/](docs/prompts/): the server's safety block (its first section is the "Instruction source boundary"), the built-in subagents' own prompts, and the request WebSearch sends to its search model.
+
 ---
 
 ## Things that will bite you

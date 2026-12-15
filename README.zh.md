@@ -199,6 +199,8 @@ souffleur换的是主体和Desktop的追加段，你写了`websearch.md`的话�
 8. **对话里的system reminder**，以及在用的output style的文字，它随每个请求发送。
 9. **服务端加的块**，内容改不了。其中一块是安全规则，Desktop内置的浏览器、computer-use、模拟器工具出现在工具表里时才会触发；用`drop-servers`把这些服务器去掉，它就不出现。
 
+souffleur不碰的三样东西，2026年12月时的原文收在[docs/prompts/](docs/prompts/)里：服务端的安全块（第一节就是"Instruction source boundary"）、内置subagent各自的提示词，以及WebSearch发给搜索模型的那条请求。
+
 ---
 
 ## 会踩的坑
