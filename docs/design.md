@@ -49,7 +49,7 @@ The shim sets this variable in the environment of the real CLI on every path. On
 | `v` | Protocol number, currently `1`. |
 | `build` | `<version>+<short commit>`, for example `0.1.0+3c91ecc`. |
 | `mode` | `rewrite` or `passthrough`. |
-| `why` | `ok`, `off`, `no-config`, `schema`, `not-stream`, `spawn-failed`. |
+| `why` | `ok`, `off`, `no-config`, `schema`, `not-stream`, `args-env-unparsed`, `spawn-failed`. |
 | `pid` | The CLI's own pid: the shim execs the real CLI, so its pid is the CLI's. |
 | `schema` | The highest config schema this shim understands. |
 | `dir` | The first 12 hex digits of the sha256 of the config directory the shim uses (absolute path, as resolved). |
@@ -66,7 +66,7 @@ A process inherits the marker from whatever started it, so a `claude` started fr
 
 Desktop starts `claude` with stream-json on stdin. The shim:
 
-1. Decides passthrough or rewrite (not stream-json, no config directory, `off`, `schema`), and sets the marker and, for rewrite with a non-blank `subagent-append.md`, the gate variable.
+1. Decides passthrough or rewrite (not stream-json, no config directory, `off`, `schema`) from the arguments as the CLI will read them: with `--args-from-env` as the first argument, the JSON list of strings in `CLAUDE_CODE_ARGS_FROM_ENV` takes its place and the rest of argv follows. argv and the variable reach the CLI as they came. A list the CLI would refuse passes through with `why=args-env-unparsed`. Then sets the marker and, for rewrite with a non-blank `subagent-append.md`, the gate variable.
 2. For passthrough, execs the real CLI with the marker (argv[0] set to the real CLI's path).
 3. For rewrite, creates a pipe, starts the **filter** (its own binary, `SOUFFLEUR_FILTER=1`, stdin = Desktop's stdin, stdout = the pipe's write end, stderr = `/dev/null`), makes the pipe's read end its own fd 0, and execs the real CLI. The CLI keeps the pid Desktop started, so Desktop's SIGTERM and SIGKILL reach the CLI itself and its exit status is Desktop's to read; nothing needs forwarding. When the filter cannot be started, the shim execs the real CLI with Desktop's stdin untouched (`why=spawn-failed`).
 4. The filter forwards stdin line by line, parsing and rewriting only `initialize`, `claim_session` and `mcp_set_servers` control requests (the earlier shim's rules, unchanged), and passes everything else byte for byte. Before each control request it checks `off` and `schema` again; when either says pass through, that line goes unchanged. It exits when stdin ends or the pipe breaks, and also when its parent pid changes (the CLI it fed is gone: it polls once a second; on Linux it also sets `Pdeathsig`), so it never outlives the CLI. It writes the `shim.jsonl` record when it exits.
@@ -83,7 +83,7 @@ Started by `plugin/launch.sh` from the SessionStart command hook, declared under
 4. It reads the hook input JSON from stdin (`session_id`, `source`, `cwd`, ...), at most 1 MiB, within 2 seconds.
 5. **Find the CLI.** Walk up from the hook's own parent and skip shells (`sh`, `bash`, `zsh`, `dash`, `fish`, `busybox`, `env`, also as login shells with a leading `-`). The first process that is not a shell is the CLI. On macOS each ancestor costs one `ps -ww -o pid=,ppid=,comm= -p <pid>` (about 3 ms; listing the whole table takes over 50 ms). There `comm` is the process's argv[0], not the path of its executable; Desktop and the shim always start the CLI with its absolute path. On Linux the table comes from `/proc` (the `exe` link, falling back to argv[0]). Do not take the first Desktop-looking process anywhere in the chain: a terminal `claude` started inside a Desktop session has the Desktop CLI as a grandparent.
 6. **Classify the CLI** by its executable path:
-   1. `desktop`: `<cc>/<version>/<hash>/claude.app/Contents/MacOS/claude` or `claude.real`, where `<cc>` is Desktop's own directory, `$HOME/Library/Application Support/Claude/claude-code`, comparing both sides with symlinks resolved. The same shape anywhere else is `other`: `install.PruneBackups` keeps a backup only while its key names a version directory under `<cc>`, so an install elsewhere would lose its backup at the next Desktop session.
+   1. `desktop`: `<cc>/<version>/<hash>/claude.app/Contents/MacOS/claude` or `claude.real`, where `<cc>` is Desktop's own directory, `$HOME/Library/Application Support/Claude/claude-code`, comparing both sides with symlinks resolved. The same shape anywhere else is `other`: `install.PruneBackups` keeps a backup only while its key names a version directory under `<cc>`, so an install elsewhere would lose its backup at the next Desktop session. A CLI running from Desktop's fixed-path copy, `claude-code-fixed/<a or b>/claude.app` beside `<cc>`, is `desktop` too and maps to the version directory it was copied from: the one whose `Info.plist` is the same, and, when one version has two builds, whose program (or its backup) is. Desktop runs every session of a new version from such a copy until the shim is in the version directory; a copy made after that fails Desktop's signature check and Desktop starts the version directory. When no version directory matches, the surface is still `desktop` (the mod needs it), the key is empty, and nothing is installed.
    2. `ssh`: `$HOME/.claude/remote/ccd-cli/<name>` or `<name>.real`, comparing both sides with symlinks resolved.
    3. `other`: anything else. Write the report with `surface: "other"` and stop. Terminal, background sessions, VS Code and JetBrains all end here within milliseconds.
 7. **Check the marker** (state as above). When it has a `dir`, the report's `marker.sameDir` says whether it is the hash of the hook's own config directory; a marker without `dir` (a shim older than the key) leaves `sameDir` out, since nothing can be told from it. When the marker is `ours` and `sameDir` is false, the report says so in `error`: the shim reads another directory (usually `SOUFFLEUR_DIR` set in Claude Code's settings, which Desktop's shim never sees).
@@ -132,19 +132,19 @@ All three take a lock first, print every step when run by hand, and roll back on
 
 ### macOS layout: re-signed real CLI
 
-In `<root>/claude.app/Contents/MacOS/` (`<root>` is `.../claude-code/<version>/<hash>`):
+In `<root>/claude.app/Contents/MacOS/` (`<root>` is `.../claude-code/<version>/<hash>`). Both programs are signed and tried in `<root>/claude.staged/`, a plain directory, and the bundle stays as it was until the swap: macOS checks a notarized bundle as a whole at the first launch of anything in it, and one holding files its signature does not list is "damaged and can't be opened", a dialog the launch waits on. When sessions run from Desktop's fixed-path copy, the version directory's own CLI has never been launched, so the install would be that first launch.
 
 1. **Check the original.** `claude` is a Mach-O file larger than 50 MB and is not signed ad hoc (`codesign -dv` reports a team identifier), and `claude.real` does not exist. A `claude.real` or a stale record beside an original-sized `claude` is a leftover: remove `claude.real` and the record first (recover).
 2. **Back up.** If `state/originals/<key>/` exists and verifies against its manifest, keep it: it is Desktop's original, and when the live bundle differs from it, restore the bundle from it before going on. Otherwise clone the whole `claude.app` into `state/originals/<key>/claude.app` (`cp -c`, free on APFS; a plain copy when cloning fails) and write `manifest.json` with the sha256 of every file in the bundle. Verify the copy against the manifest. A verified backup of the same key is never deleted to make room for a different bundle.
 3. **Entitlements.** `codesign -d --entitlements - --xml claude`.
-4. **Stage the real CLI.** Clone `claude` to `claude.real.staged`, sign it ad hoc with those entitlements and the hardened runtime (`codesign -f -s - --options runtime --entitlements <file>`), rename it to `claude.real`.
-5. **Stage the shim.** Copy this binary to `claude.staged`, mode 755, sign it the same way.
-6. **Preflight.** Run `claude.staged --version` with a 10 second limit; it must exit 0 and print a version. The staged shim finds `claude.real` beside it and execs it, so this tests both.
-7. **Swap.** Rename `claude.staged` to `claude`.
+4. **Stage the real CLI.** Clone `claude` to `claude.staged/claude.real` and sign it ad hoc with those entitlements, the hardened runtime and the identifier `claude.real` (`codesign -f -s - --options runtime --entitlements <file> -i claude.real`).
+5. **Stage the shim.** Copy this binary to `claude.staged/claude`, mode 755, sign it the same way.
+6. **Preflight.** Run `claude.staged/claude --version` with a 10 second limit; it must exit 0 and print a version. The staged shim finds `claude.real` beside it and execs it, so this tests both.
+7. **Swap.** Rename `claude.staged/claude.real` to `claude.real`, then `claude.staged/claude` to `claude`, and remove `claude.staged/`. In this order a launch between the two renames still finds Desktop's CLI at `claude`.
 8. **Seal.** Sign the bundle (`codesign -f -s - --options runtime --entitlements <file> claude.app`) and verify it (`codesign -v --deep --strict claude.app`).
 9. **Record.** Write `<root>/.souffleur.json` (outside the bundle, so the seal is untouched) and append to `state/installs.jsonl`.
 
-**Upgrade** replaces only the shim: steps 5 to 9, after a check that `claude.real` is there.
+**Upgrade** replaces only the shim: steps 5 to 9, after a check that `claude.real` is there; for the preflight, `claude.staged/claude.real` is a hard link to it.
 
 **Uninstall** restores from the backup named in `.souffleur.json` (else `state/originals/<key>/`): every file whose hash differs from the manifest is cloned back to a temporary name and renamed into place, files not in the manifest (`claude.real`, staged files) are removed, and the bundle is checked against the manifest. `.souffleur.json` and `state/heal/<key>.json` are removed last, and the backup after the check. A session already running keeps the inode it started with, so removing `claude.real` does not disturb it. When the backup does not verify but `claude.real` is there, uninstall falls back to the move-back below and says so; when neither works, the error names the backup directory to delete and says the version needs reinstalling from Desktop.
 

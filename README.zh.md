@@ -80,7 +80,7 @@ Claude.app
 2. **shim**是同一个Go二进制，放在Desktop的CLI路径上，真CLI改名成旁边的`claude.real`。遇到stream-json会话，它先在Desktop的stdin上起一个filter（还是它自己的二进制，带`SOUFFLEUR_FILTER=1`），把filter那条pipe接成自己的stdin，然后exec `claude.real`。CLI沿用Desktop起的pid，所以Desktop的信号直接落到它身上，它的退出状态也直接交给Desktop。filter逐行转发stdin。只有提到它关心的字段名的行才解析，只改`initialize`、`claim_session`、`mcp_set_servers`三种消息：追加段换成`append.md`，原文里“会话是fork出来的”“会话由别的会话启动”那几节原样接在后面。其余每一行一个字节都不碰，任何一步出错都把这一行原样转发，每遇到这三种消息都重新看一眼`off`。stdin结束或者CLI没了，filter就退出。不是stream-json会话的调用，直接exec真CLI。
 3. **hook**是一个SessionStart命令hook。`launch.sh`把本平台的二进制拷进插件的数据目录，跑`souffleur hook`：沿进程树越过shell往上找到CLI，按路径认出是哪种，再决定做什么。不在Desktop里，就写一份报告退出，几毫秒的事。在Desktop里，你跑过`/souffleur desktop on`之后，它把shim装进这场会话的CLI所在的版本目录，或者升级旧版本，或者在`/souffleur desktop off`之后还原。它一个字都不打印（SessionStart hook的stdout会变成模型的上下文），永远退出0；安装到第25秒就收手，让慢的步骤赶在Claude Code的30秒超时之前回滚。同一步连续失败三次，或者同一个版本7天内要第三次重新安装，它就不再尝试，并告诉你怎么让它再试。
 4. **marker**：shim在每条路径上都往真CLI的环境里写`SOUFFLEUR_SHIM`（`v`、`build`、`mode`、`why`、`pid`、`schema`、`dir`）。Desktop会话的Bash工具里再起的`claude`会继承它，所以只有`pid`等于这个CLI自己的pid时才算数；shim exec出来的CLI永远满足这一条。`dir`是shim所读配置目录的哈希，hook凭它看出两边读的是不是同一个目录。
-5. **安装**：先拿版本目录记录文件旁边的那把锁，确认`claude`是大于50 MB、带team identifier签名的Mach-O文件；这个版本已有校验通过的备份就留着用，没有就把整个`claude.app`克隆一份、写下每个文件的sha256清单；读出entitlements，把`claude`克隆成`claude.real`，用这些entitlements加hardened runtime做ad hoc签名；暂存并签好shim，跑一次`claude.staged --version`当preflight，换上，重签整个bundle并用`codesign -v --deep --strict`校验。在Desktop的CLI 2.1.345上用早期安装器（同一种布局）实测：APFS克隆不花时间，重签300 MB的CLI花了1.07秒；preflight是新签好的二进制第一次启动，macOS扫描它等了约3秒。任何一步失败都回滚；卸载时按备份逐个文件还原，再对照清单检查一遍。
+5. **安装**：先拿版本目录记录文件旁边的那把锁，确认`claude`是大于50 MB、带team identifier签名的Mach-O文件；这个版本已有校验通过的备份就留着用，没有就把整个`claude.app`克隆一份、写下每个文件的sha256清单；读出entitlements，把`claude`克隆成`claude.real`，放进bundle旁边的`claude.staged/`文件夹，用这些entitlements加hardened runtime做ad hoc签名；签好的shim放在它旁边，带`--version`跑一次当preflight；然后把两个一起挪进bundle，重签整个bundle并用`codesign -v --deep --strict`校验。挪进去之前bundle里一个字节都不动，因为公证过的bundle里多出文件，macOS会判它已损坏。在Desktop原版的CLI 2.1.345上，整个安装花了6.6秒：重签318 MB的CLI用1.3秒，preflight用4.2秒，那是新签好的程序第一次启动，macOS要扫描它。任何一步失败都回滚；卸载时按备份逐个文件还原，再对照清单检查一遍。
 
 为什么要重签`claude.real`：Anthropic的签名把CLI封在交付时的那个bundle里、作为它的主程序，装shim恰好改动了这个bundle。实测中，带Anthropic签名的CLI挪到bundle外面跑，或者当一个复制出来的bundle的主程序跑，一启动就被杀掉。用原件的entitlements加hardened runtime重新做ad hoc签名，是验证过能跑的布局。
 
@@ -191,9 +191,9 @@ souffleur换的是主体和Desktop的追加段，请求里其余的部分都不�
 
 ## 会踩的坑
 
-1. **Desktop一升级，就有一场会话没有shim**。每次CLI升级都是一个新的版本目录。SessionStart hook在会话认领CLI时触发，Desktop预热CLI时不触发，所以新版本打开的第一场会话不经过shim，由它的hook装上。这场的报告写`installed`。
+1. **Desktop一升级，就有一场会话没有shim**。每次CLI升级都是一个新的版本目录。SessionStart hook在会话认领CLI时触发，Desktop预热CLI时不触发，所以新版本打开的第一场会话不经过shim，由它的hook装上。这场的报告写`installed`。这一场已经换上了你的主体，追加段从下一场开始换。
 2. **预热的spare**。Desktop总会提前起好一个CLI。如果它起在安装完成之前，认领它的那场会话同样不经过shim，报告写`spare`；再下一场就经过了。退出再重开Desktop会换掉这个spare。
-3. **`--args-from-env`**。CLI可以从`CLAUDE_CODE_ARGS_FROM_ENV`读参数，不走argv。哪天Desktop这样起CLI，shim在argv里找不到`--input-format stream-json`，就会一路放行，marker写`why=not-stream`。Desktop 19.9903.1还是用argv传参。
+3. **`--args-from-env`**。Desktop可以把CLI的参数放进`CLAUDE_CODE_ARGS_FROM_ENV`，不走argv；在19.9903.1里，只有一个服务端开关还关着它。两种方式shim都认。哪天Desktop换了第三种起法，shim会一路放行，`/souffleur status`会警告说没认出这种起法。
 4. **改动只对新会话生效**。会话一直重发第一次请求时录下的系统提示词，所以改了`prompt.md`或`drop-sections`，已经开着的会话要到下一次压缩才换上。`append.md`、`subagent-append.md`和`drop-servers`在Desktop每发一条消息时现读，实际上就是下一场Desktop会话生效；但让CLI用上`subagent-append.md`的那个环境变量在CLI进程启动时就定了，所以新建的这个文件从下一个新起的进程开始生效。`off`每条消息都重新检查，已经在跑的CLI也能收到。
 5. **guard**。用Team或Enterprise账号`/login`，或者机器上有managed settings、`managed-mcp.json`时，内置guard `sec-default@builtin`会跳过用户mod的`prompt.compose`。主体换不了；shim由命令hook安装，照样有效。`--safe-mode`、`--bare`、`disableAllHooks`和没信任过的文件夹都会让mod不加载；`disableAllHooks`连SessionStart hook也一起停掉。
 6. **卸了插件，shim还在**。shim住在Desktop的版本目录里，不在插件里；而`claude plugin uninstall`会删掉插件的数据目录，二进制就在那里。先`/souffleur desktop off`，再从每个装过的Desktop版本各开一场会话，或者跑一次`souffleur uninstall`。插件已经卸了的话，从release zip的`dist/`里拿出对应本机的二进制，改名为`souffleur`（叫别的名字它会把自己当成shim），再跑`souffleur uninstall`；或者`touch ~/.claude/souffleur/off`让shim一路放行。
@@ -228,7 +228,7 @@ sh scripts/test-manifest.sh      # hooks.json的结构（要装jq）
 | `internal/shim` | 58个测试，6个子测试 | 早期shim测试集分成26节的79条断言；和早期shim输出逐字节对照的golden帧；角色规则、每条路径上的marker、schema、默认关的subagent开关、日志、originals上限；以及进程拓扑：CLI沿用shim的pid，SIGKILL之后不留进程，filter扛得住发给整个进程组的信号、CLI一走它也走，`off`和`schema`每条消息现读，读配置永远不卡，多个进程在同一把锁下轮转日志，等这把锁500 ms还没等到的shim不带锁直接追加，不让会话卡住 |
 | `internal/hook` | 33个测试，92个子测试 | 各种进程链（终端、VS Code、Desktop、SSH、Desktop里再起的`claude`、预热的spare）、marker的几种状态和目录核对、按设计顺序的每一种action、只自动升级到严格更新的版本、退避和7天窗口、25秒期限和临时报告、清理；它写出的报告和mod测试共用的样本逐项对照；以及编出来的二进制端到端跑，stdout和stderr一个字都不能漏，终端路径不超过50 ms |
 | `internal/install` | 68个测试，55个子测试 | 安装、升级、接管、卸载；每一步在改动之后依次失败，看回滚；任何一步被杀之后能恢复；被放回原样的和坏掉的bundle（shim旁边没有真CLI，有没有记录都算）、损坏的和保留的备份、还原时绝不重建已删的版本目录、清理旧备份，以及Desktop自己的目录以外不认目标；跨进程的锁和期限；`status`（marker的每种状态、每种action都用文字说清）和`doctor`；E7 |
-| mod | 113个测试 | 会话判定规则和Desktop兜底、主体和`drop-sections`、段的顺序、读配置、记录及其清理、每一个`/souffleur`子命令、status的文字，喂进去的报告和hook实际写出的一模一样 |
+| mod | 114个测试 | 会话判定规则和Desktop兜底、主体和`drop-sections`、段的顺序、读配置、记录及其清理、每一个`/souffleur`子命令、status的文字，喂进去的报告和hook实际写出的一模一样 |
 | `launch.sh` | 43项检查 | 安静、二进制失败也退出0、拷贝和旧build清理、时钟错乱、别的会话同时清理、各种拒绝情形 |
 | `release.sh` | 14项检查 | 未提交和未跟踪的文件永远进不了zip、各种拒绝情形、打包失败时工作区保持原样 |
 | `hooks.json` | 13项检查 | SessionStart hook放在`"hooks"`这一层里、和`"modules"`并列，matcher、命令和timeout都对；拒绝没有这一层包裹的写法（`claude plugin validate`照样放行，Claude Code却会悄悄丢掉它），另外十一种错误写法也拒绝，其中包括根本不是JSON的文件 |

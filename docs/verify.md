@@ -117,7 +117,7 @@ All under the config directory (`$SOUFFLEUR_DIR` when it is absolute, else `~/.c
 | `exec <path> failed (<errno>)` | the real CLI could not be exec'd; the shim exited 127 |
 | `end: stdin closed`, `end: pipe broken`, `end: parent gone` | why the filter stopped: Desktop closed stdin, the CLI stopped reading, or the CLI exited |
 
-A passthrough path (`not-stream`, `no-config`, `off`, `schema`) writes no `shim.log` line; its record in `shim.jsonl` and the marker say what happened.
+A passthrough path (`not-stream`, `args-env-unparsed`, `no-config`, `off`, `schema`) writes no `shim.log` line; its record in `shim.jsonl` and the marker say what happened.
 
 ## From a terminal
 

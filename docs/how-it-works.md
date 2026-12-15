@@ -88,7 +88,7 @@ Older Desktop builds, VS Code, `-p` and the SDK all carry the `print` trait, so 
 
 ## 4. Desktop's block: what Desktop sends its CLI
 
-Desktop never passes a system prompt on the command line. It starts its bundled CLI with `--output-format stream-json --input-format stream-json --verbose --await-initialize …` and then talks to it with `control_request` messages on stdin, one JSON object per line:
+Desktop never passes a system prompt on the command line. It starts its bundled CLI with `--output-format stream-json --input-format stream-json --verbose --await-initialize …` and then talks to it with `control_request` messages on stdin, one JSON object per line. Desktop 19.9903.1 can also, behind a server-side flag, pass those arguments as a JSON list in `CLAUDE_CODE_ARGS_FROM_ENV`, with only `--args-from-env` in argv; the shim reads both forms.
 
 | Message | When | Fields the shim looks at |
 | :- | :- | :- |
@@ -103,18 +103,19 @@ Desktop keeps one CLI started ahead of time (the spare), and a new session claim
 **Three roles, one binary.** Which role the binary plays is decided by its name and by one environment variable, never by its arguments:
 
 1. **Filter**, when `SOUFFLEUR_FILTER=1` is set: the shim's helper process, below.
-2. **Shim**, when its name is not `souffleur` and a regular file `<its own path>.real`, or `<its own directory>/claude.real`, exists and is not the binary itself (`os.SameFile`, so a link back to the shim never counts as the real CLI). The first name covers Desktop's bundle (`claude` → `claude.real`) and an SSH host's one file per version (`2.1.345-…` → `2.1.345-….real`); the second lets the installer's preflight run `claude.staged`.
+2. **Shim**, when its name is not `souffleur` and a regular file `<its own path>.real`, or `<its own directory>/claude.real`, exists and is not the binary itself (`os.SameFile`, so a link back to the shim never counts as the real CLI). The first name covers Desktop's bundle (`claude` → `claude.real`) and an SSH host's one file per version (`2.1.345-…` → `2.1.345-….real`); the second is the name every earlier shim used.
 3. **Manager**, when it is named `souffleur`: `hook`, `install`, `uninstall`, `status`, `doctor`, `version`, `help`.
 
 Under any other name with no real CLI beside it, the binary is a shim that lost its CLI. It prints `souffleur: the real Claude Code CLI is missing beside <path>; reinstall this Desktop version or run souffleur uninstall` to stderr and exits 127, the status of a missing executable. It never runs manager commands under another name, so `claude doctor` can never reach souffleur's doctor.
 
 **Paths.** In this order:
 
-1. No `--input-format stream-json` in argv (`--version`, `mcp`, `plugin` and the other subcommands): exec the real CLI, marker `why=not-stream`.
-2. The config directory is not a directory: exec, `why=no-config`. The shim never creates it.
-3. `off` exists: exec, `why=off`.
-4. `schema` is a regular file holding a number above 1, or text that is not one integer: exec, `why=schema`. A `schema` the reader refuses (a directory, a FIFO, a larger file) reads as missing, that is 1, like every config file.
-5. Otherwise rewrite: `mode=rewrite`, `why=ok`. If the filter cannot be started, exec with Desktop's stdin untouched, `why=spawn-failed`.
+1. `--args-from-env` comes first and `CLAUDE_CODE_ARGS_FROM_ENV` does not hold a JSON list of strings: exec the real CLI, which refuses to start and says so, marker `why=args-env-unparsed`.
+2. No `--input-format stream-json` in the arguments, argv's or that list's (`--version`, `mcp`, `plugin` and the other subcommands): exec, `why=not-stream`.
+3. The config directory is not a directory: exec, `why=no-config`. The shim never creates it.
+4. `off` exists: exec, `why=off`.
+5. `schema` is a regular file holding a number above 1, or text that is not one integer: exec, `why=schema`. A `schema` the reader refuses (a directory, a FIFO, a larger file) reads as missing, that is 1, like every config file.
+6. Otherwise rewrite: `mode=rewrite`, `why=ok`. If the filter cannot be started, exec with Desktop's stdin untouched, `why=spawn-failed`.
 
 Every path ends in `exec`: the real CLI replaces the shim in the same process, with argv[0] set to the real CLI's path. In passthrough the shim writes its `shim.jsonl` record just before.
 
@@ -160,7 +161,7 @@ A failure to read config, save an original or write a log never blocks the sessi
 | `v` | the protocol number, `1` |
 | `build` | `<version>+<short commit>`, for example `0.1.0+3c91ecc` |
 | `mode` | `rewrite` or `passthrough` |
-| `why` | `ok`, `off`, `no-config`, `schema`, `not-stream`, `spawn-failed` |
+| `why` | `ok`, `off`, `no-config`, `schema`, `not-stream`, `args-env-unparsed`, `spawn-failed` |
 | `pid` | the CLI's own pid: the shim execs the CLI, so the two are the same |
 | `schema` | the highest config schema this shim understands |
 | `dir` | the first 12 hex digits of the sha256 of the config directory the shim uses |
@@ -183,7 +184,7 @@ The name avoids words such as `TOKEN` and `KEY`, which `CLAUDE_CODE_SUBPROCESS_E
 
 1. **Find the CLI.** Walk up from its parent, skipping `sh`, `bash`, `zsh`, `dash`, `fish`, `busybox` and `env` (also as login shells, `-zsh`). The first process that is not a shell is the CLI. On macOS each ancestor costs one `ps -ww -o pid=,ppid=,comm= -p <pid>`, about 3 ms (the whole table costs over 50 ms); `comm` there is argv[0], and Desktop and the shim always start the CLI with its absolute path. On Linux it reads `/proc`. The walk stops at the first CLI on purpose: a terminal `claude` started inside a Desktop session has the Desktop CLI as a grandparent.
 2. **Read the marker** from its own environment, which it inherited from the CLI, and classify it against the CLI's pid.
-3. **Classify the path.** `<version>/<hash>/claude.app/Contents/MacOS/claude` or `claude.real` under Desktop's own directory, `~/Library/Application Support/Claude/claude-code` (compared with symlinks resolved), is `desktop`, keyed `<version>-<hash>`; the same shape anywhere else is not, since housekeeping keeps a backup only while its version directory is under Desktop's directory; `$HOME/.claude/remote/ccd-cli/<name>` or `<name>.real` is `ssh`, comparing directories with symlinks resolved; anything else is `other`, reported as `none` and done. Terminal, background sessions, VS Code and JetBrains end here, in about 10 ms.
+3. **Classify the path.** `<version>/<hash>/claude.app/Contents/MacOS/claude` or `claude.real` under Desktop's own directory, `~/Library/Application Support/Claude/claude-code` (compared with symlinks resolved), is `desktop`, keyed `<version>-<hash>`; so is `claude-code-fixed/<a or b>/claude.app/…` beside it, the copy Desktop runs a new version from until the shim is installed, which leads to the version directory with the same `Info.plist`; the same shape anywhere else is not, since housekeeping keeps a backup only while its version directory is under Desktop's directory; `$HOME/.claude/remote/ccd-cli/<name>` or `<name>.real` is `ssh`, comparing directories with symlinks resolved; anything else is `other`, reported as `none` and done. Terminal, background sessions, VS Code and JetBrains end here, in about 10 ms.
 4. **Decide.** An SSH host stops with `none`: it is set up by hand. For Desktop, the first rule that applies:
    1. `uninstall` exists: restore this version directory if it holds a shim, ours or an earlier tool's; once no version directory on the machine holds one, delete `uninstall`. This comes first, before `off` (an opt-out agrees with everything passing through) and before the next rules, which every session of a working install would otherwise stop at.
    2. `off` exists: `off`. The hook installs and upgrades nothing.
@@ -265,14 +266,14 @@ In `<root>/claude.app/Contents/MacOS/`, where `<root>` is `…/claude-code/<vers
 | `check` | the binary to install exists; leftover `*.staged` files are removed; `claude` is a regular Mach-O file over 50 MB; `claude.real` does not exist; `codesign -dv` reports a team identifier | a smaller file is a shim; an ad hoc signature means some tool re-signed it, and backing that up as the original would make uninstall give back the wrong bytes |
 | `backup` | keep a backup of this key that verifies against its manifest; otherwise clone `claude.app` into `state/originals/<key>/` (`cp -c`, free on APFS; a plain copy if cloning fails), write `manifest.json` with every path's type, mode, size and sha256, and check the copy against it | uninstall restores byte for byte |
 | `entitlements` | `codesign -d --entitlements - --xml claude` | the re-signed CLI needs them |
-| `stage-real` | clone `claude` to `claude.real.staged`, `codesign -f -s - --options runtime --entitlements <file>`, rename to `claude.real` | see below |
-| `stage-shim` | copy this binary to `claude.staged`, mode 755, sign it the same way | |
-| `preflight` | run `claude.staged --version` with a 10 second limit; it must exit 0 and print a version | the staged shim finds `claude.real` beside it and execs it, so this tests both |
-| `swap` | rename `claude.staged` to `claude` | a running CLI keeps the inode it started from |
+| `stage-real` | clone `claude` to `<root>/claude.staged/claude.real`, `codesign -f -s - --options runtime --entitlements <file> -i claude.real` | outside the bundle: macOS calls a notarized bundle with files its signature does not list damaged, at the first launch of anything in it; why re-signed, see below |
+| `stage-shim` | copy this binary to `<root>/claude.staged/claude`, mode 755, sign it the same way | |
+| `preflight` | run `claude.staged/claude --version` with a 10 second limit; it must exit 0 and print a version | the staged shim finds `claude.real` beside it and execs it, so this tests both |
+| `swap` | move `claude.real`, then `claude`, from `claude.staged/` into the bundle, its first change | a running CLI keeps the inode it started from |
 | `seal` | sign `claude.app` the same way and check `codesign -v --deep --strict` | the check some tools use to decide whether a bundle is intact |
 | `record` | write `<root>/.souffleur.json`, append to `state/installs.jsonl` | outside the bundle, so the seal is untouched; it disappears with the version directory |
 
-External tools run with absolute paths (`/usr/bin/codesign`, `/bin/cp`) and a 2 minute limit, cut to the hook's deadline when the hook runs them. Each step's line in the output carries its duration. Measured with the earlier installer, which used the same layout, on Desktop's CLI 2.1.345: the clone cost nothing, re-signing the 300 MB CLI took 1.07 seconds and the shim 0.02 seconds, and the first launch of the freshly signed CLI in the preflight took about 3 seconds while macOS scanned it. On the real Desktop this build has so far only adopted an earlier shim and upgraded it (0.57 s and 0.88 s, the CLI not re-signed either time); a fresh install's timing waits for the next Desktop update, the first version directory with Anthropic's original in it.
+External tools run with absolute paths (`/usr/bin/codesign`, `/bin/cp`) and a 2 minute limit, cut to the hook's deadline when the hook runs them. Each step's line in the output carries its duration. A fresh install over Desktop's original CLI 2.1.345, in a copy of Desktop's folders, took 6.6 seconds: 0.55 to clone, hash and check the backup, 1.30 to re-sign the 318 MB CLI, 0.04 for the shim, 4.22 for the preflight (macOS scans a freshly signed program at its first launch) and 0.35 to seal. On the real Desktop this build has adopted an earlier shim and been upgraded; a fresh install there waits for the next CLI update.
 
 **Why the real CLI is re-signed ad hoc.** Desktop's CLI arrives signed by Anthropic as the main executable of `claude.app`. A bundle's main executable signature also covers the bundle as it was signed: its `Info.plist` and its sealed resources. Installing the shim changes the bundle (a new main executable, a new file beside it), so that signature no longer describes where the file sits. In testing, an Anthropic-signed CLI started outside its bundle, or as the main executable of a copied bundle, was killed at launch (SIGKILL, exit 137, 0.02 seconds in), and the copied bundle drew a Gatekeeper warning. Those copies came from a directory that had already been modified, so the test does not settle what an untouched copy would do; the layout that has been verified to run is the one here. The copy is signed again ad hoc, which needs no certificate; with the hardened runtime and the original's entitlements, because the CLI's runtime needs them and a re-signed CLI without them is killed by the hardened runtime. An unsigned original is an error rather than signed with an empty set. The shim and the bundle are signed the same way.
 

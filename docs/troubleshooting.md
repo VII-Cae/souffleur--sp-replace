@@ -115,7 +115,7 @@ Steps of the install itself, also printed by `souffleur install` and `uninstall`
 | `entitlements` | `codesign -d --entitlements` failed; an unsigned CLI is refused | check that `/usr/bin/codesign` works; an unsigned `claude` was not Desktop's |
 | `stage-real` | cloning or re-signing `claude.real` failed (on an SSH host: copying it, or the copy's sha256 differed) | read codesign's output in the error |
 | `stage-shim` | copying or signing the shim failed | same |
-| `preflight` | `claude.staged --version` did not exit 0 and print a version within 10 seconds | the error has its output. Killed by a signal most likely means macOS refused the re-signed CLI on this Desktop version; open an issue with the output |
+| `preflight` | `claude.staged/claude --version` did not exit 0 and print a version within 10 seconds | the error has its output. Killed by a signal most likely means macOS refused the re-signed CLI on this Desktop version; open an issue with the output |
 | `swap` | the rename into place failed | `Operation not permitted` means App Management: see below |
 | `seal` | signing `claude.app` or `codesign -v --deep --strict` failed | read codesign's output |
 | `record` | `.souffleur.json` could not be written | check permissions on the version directory |
@@ -150,7 +150,8 @@ Shown only for Desktop and SSH-host CLIs.
 | `off` | `off` existed when the CLI started | `/souffleur on` |
 | `no-config` | the config directory does not exist; the shim never creates it | create it (on an SSH host, `mkdir -p ~/.claude/souffleur`) |
 | `schema` | `schema` is a regular file holding a number above 1, or text that is not one integer | a newer souffleur wrote it: update, or fix the file |
-| `not-stream` | the CLI was not started as a stream-json session | expected for `--version` and subcommands. For a Desktop session it means Desktop no longer puts `--input-format stream-json` in argv, for example because it passes `--args-from-env` ([Things that will bite you](../README.md#things-that-will-bite-you), item 3); open an issue |
+| `not-stream` | the CLI was not started as a stream-json session | expected for `--version` and subcommands. For a Desktop session it means Desktop starts its CLI in a way this build does not recognise, and `/souffleur status` warns about it; look for an update or open an issue |
+| `args-env-unparsed` | Desktop passed `--args-from-env`, and `CLAUDE_CODE_ARGS_FROM_ENV` does not hold a JSON list of strings | the CLI itself refuses to start then; if it did start, Desktop uses a newer format: look for an update or open an issue |
 | `spawn-failed` | the filter could not be started, or its pipe could not become stdin; the real CLI was exec'd with Desktop's stdin | `shim.log` has the errno, `shim.jsonl` the error; `souffleur doctor` |
 
 `mode rewrite (ok)` with the block still Desktop's: see the next section.
